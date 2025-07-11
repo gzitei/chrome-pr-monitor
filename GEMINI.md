@@ -1,0 +1,1 @@
+Always commit the changes so it is easier to rollback
