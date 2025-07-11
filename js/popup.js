@@ -863,6 +863,10 @@ class GitHubPRTracker {
                         <i class="fas fa-user"></i>
                         ${pr.user.login}
                     </span>
+                    <span class="status-badge time-lapsed" title="Time since last commit">
+                        <i class="fas fa-history"></i>last commit 
+                        ${this.formatRelativeTime(new Date(pr.updated_at))}
+                    </span>
                     <span class="pr-time">
                         <i class="fas fa-clock"></i>
                         ${this.formatRelativeTime(new Date(pr.created_at))}
@@ -871,16 +875,12 @@ class GitHubPRTracker {
                 <div class="pr-badges-row">
                     ${approvalStatus}
                     ${pipelineStatus}
-                    <span class="status-badge approval-counter" title="${pr.approvalStatus.approvals} approvals">
+                </div>
+                <div class="pr-stats-row">
+                    <span class="stat-item" title="${pr.approvalStatus.approvals} approvals">
                         <i class="fas fa-thumbs-up"></i>
                         ${pr.approvalStatus.approvals}
                     </span>
-                    <span class="status-badge time-lapsed" title="Time since last commit">
-                        <i class="fas fa-history"></i>
-                        ${this.formatRelativeTime(new Date(pr.updated_at))} since last commit
-                    </span>
-                </div>
-                <div class="pr-stats-row">
                     <span class="stat-item" title="Lines changed">
                         <i class="fas fa-exchange-alt"></i>
                         ${pr.additions + pr.deletions}
