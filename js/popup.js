@@ -6,6 +6,7 @@ class GitHubPRTracker {
         this.refreshInterval = 10; // minutes
         this.cache = {
             prs: [],
+            myPrs: [],
             lastUpdated: null,
             userInfo: null
         };
@@ -568,7 +569,8 @@ class GitHubPRTracker {
                 })
             );
             
-            this.renderMyPullRequests(prs);
+            this.cache.myPrs = prs;
+            this.renderMyPullRequestsModal();
             this.showMyPrsModal();
             this.updateStatus('Ready', 'success');
             
@@ -791,18 +793,18 @@ class GitHubPRTracker {
         }
     }
 
-    renderMyPullRequests(prs) {
+    renderMyPullRequestsModal() {
         const prList = document.getElementById('myPrsList');
         
-        if (prs.length === 0) {
+        if (this.cache.myPrs.length === 0) {
             prList.innerHTML = '<div class="empty-state"><h3>No open PRs</h3><p>You have no open pull requests.</p></div>';
         } else {
-            prList.innerHTML = prs.map(pr => this.createPRElement(pr)).join('');
+            prList.innerHTML = this.cache.myPrs.map(pr => this.createPRElement(pr)).join('');
             
             // Add click handlers
             prList.querySelectorAll('.pr-item').forEach((item, index) => {
                 item.addEventListener('click', () => {
-                    chrome.tabs.create({ url: prs[index].html_url });
+                    chrome.tabs.create({ url: this.cache.myPrs[index].html_url });
                 });
             });
         }
