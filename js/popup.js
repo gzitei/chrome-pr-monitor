@@ -9,13 +9,31 @@ class GitHubPRTracker {
             lastUpdated: null,
             userInfo: null
         };
+        this.filters = {
+            author: [],
+            organization: [],
+            repository: [],
+            ciStatus: [],
+            approval: []
+        };
+        this.sort = {
+            by: 'created_at',
+            order: 'asc'
+        };
+        this.teamMembers = [];
+        this.teamMembersLastUpdated = null;
+        this.organizations = [];
+        this.organizationsLastUpdated = null;
         
         this.init();
     }
 
     async init() {
         await this.loadSettings();
+        await this.loadFilters();
+        await this.loadSortSettings();
         await this.loadCachedData();
+        await this.loadTeamMembers(); // Load team members on init
         this.setupEventListeners();
         this.updateUI();
         
@@ -39,11 +57,32 @@ class GitHubPRTracker {
         // Header buttons
         document.getElementById('refreshBtn').addEventListener('click', () => this.refreshPullRequests());
         document.getElementById('settingsBtn').addEventListener('click', () => this.showSettingsModal());
+        document.getElementById('filterBtn').addEventListener('click', () => this.showFilterModal());
+        document.getElementById('sortBtn').addEventListener('click', () => this.showSortModal());
         
         // Settings modal
         document.getElementById('closeSettingsBtn').addEventListener('click', () => this.hideSettingsModal());
         document.getElementById('cancelSettingsBtn').addEventListener('click', () => this.hideSettingsModal());
         document.getElementById('settingsForm').addEventListener('submit', (e) => this.saveSettings(e));
+        
+        // Filter modal
+        document.getElementById('closeFilterBtn').addEventListener('click', () => this.hideFilterModal());
+        document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
+        document.getElementById('applyFilterBtn').addEventListener('click', () => this.applyFilters());
+        
+        // Sort modal
+        document.getElementById('closeSortBtn').addEventListener('click', () => this.hideSortModal());
+        document.getElementById('cancelSortBtn').addEventListener('click', () => this.hideSortModal());
+        document.getElementById('applySortBtn').addEventListener('click', () => this.applySort());
+        
+        // Setup custom dropdown toggles
+        this.setupCustomDropdowns();
+        
+        // Setup filter checkbox change events
+        this.setupFilterCheckboxes();
+        
+        // Setup select/deselect all buttons
+        this.setupBulkSelectionButtons();
         
         // Password toggle
         document.getElementById('togglePassword').addEventListener('click', () => this.togglePasswordVisibility());
@@ -51,10 +90,173 @@ class GitHubPRTracker {
         // Retry button
         document.getElementById('retryBtn').addEventListener('click', () => this.refreshPullRequests());
         
-        // Modal overlay click
+        // Modal overlay clicks
         document.getElementById('settingsModal').addEventListener('click', (e) => {
             if (e.target.id === 'settingsModal') {
                 this.hideSettingsModal();
+            }
+        });
+        
+        document.getElementById('filterModal').addEventListener('click', (e) => {
+            if (e.target.id === 'filterModal') {
+                this.hideFilterModal();
+            }
+        });
+        
+        document.getElementById('sortModal').addEventListener('click', (e) => {
+            if (e.target.id === 'sortModal') {
+                this.hideSortModal();
+            }
+        });
+        
+        // Setup search functionality for author and repository dropdowns
+        this.setupDropdownSearch();
+
+        // Setup sort dropdowns
+        this.setupSortDropdowns();
+    }
+    
+    setupCustomDropdowns() {
+        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        
+        dropdowns.forEach(id => {
+            const toggle = document.querySelector(`#${id}Dropdown .dropdown-toggle`);
+            const menu = document.querySelector(`#${id}Dropdown .dropdown-menu`);
+            
+            toggle.addEventListener('click', () => {
+                // Close all other dropdowns
+                dropdowns.forEach(otherId => {
+                    if (otherId !== id) {
+                        document.querySelector(`#${otherId}Dropdown .dropdown-menu`).classList.remove('show');
+                        document.querySelector(`#${otherId}Dropdown .dropdown-toggle`).classList.remove('active');
+                    }
+                });
+                
+                // Toggle this dropdown
+                menu.classList.toggle('show');
+                toggle.classList.toggle('active');
+            });
+            
+            // Close dropdown when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!document.querySelector(`#${id}Dropdown`).contains(e.target)) {
+                    menu.classList.remove('show');
+                    toggle.classList.remove('active');
+                }
+            });
+        });
+    }
+    
+    setupFilterCheckboxes() {
+        const optionsContainers = ['authorOptions', 'organizationOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions'];
+        
+        optionsContainers.forEach(containerId => {
+            const container = document.getElementById(containerId);
+            
+            // Delegate event listener to the container
+            container.addEventListener('change', (e) => {
+                if (e.target.type === 'checkbox') {
+                    this.updateFilterPreview();
+                }
+            });
+        });
+    }
+    
+    setupBulkSelectionButtons() {
+        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        
+        dropdowns.forEach(id => {
+            const dropdown = document.querySelector(`#${id}Dropdown`);
+            const selectAll = dropdown.querySelector('.select-all');
+            const deselectAll = dropdown.querySelector('.deselect-all');
+            const optionsContainer = document.getElementById(`${id}Options`);
+            
+            selectAll.addEventListener('click', () => {
+                const checkboxes = optionsContainer.querySelectorAll('input[type="checkbox"]');
+                checkboxes.forEach(checkbox => {
+                    checkbox.checked = true;
+                });
+                this.updateFilterPreview();
+            });
+            
+            deselectAll.addEventListener('click', () => {
+                const checkboxes = optionsContainer.querySelectorAll('input[type="checkbox"]');
+                checkboxes.forEach(checkbox => {
+                    checkbox.checked = false;
+                });
+                this.updateFilterPreview();
+            });
+        });
+    }
+    
+    setupDropdownSearch() {
+        const searchContainers = ['author', 'organization', 'repo'];
+        
+        searchContainers.forEach(id => {
+            const searchInput = document.querySelector(`#${id}Dropdown .search-input`);
+            const options = document.querySelectorAll(`#${id}Options .dropdown-option`);
+            
+            searchInput.addEventListener('input', () => {
+                const searchTerm = searchInput.value.toLowerCase();
+                
+                options.forEach(option => {
+                    const text = option.textContent.toLowerCase();
+                    if (text.includes(searchTerm)) {
+                        option.style.display = '';
+                    } else {
+                        option.style.display = 'none';
+                    }
+                });
+            });
+        });
+    }
+
+    setupSortDropdowns() {
+        this.setupSortDropdown('sortBy');
+        this.setupSortDropdown('sortOrder');
+    }
+
+    setupSortDropdown(id) {
+        const dropdown = document.getElementById(`${id}Dropdown`);
+        const toggle = dropdown.querySelector('.dropdown-toggle');
+        const menu = dropdown.querySelector('.dropdown-menu');
+        const options = dropdown.querySelectorAll('.dropdown-option');
+        const label = dropdown.querySelector('.dropdown-label');
+
+        toggle.addEventListener('click', () => {
+            // Close other sort dropdown
+            const otherId = id === 'sortBy' ? 'sortOrder' : 'sortBy';
+            document.getElementById(`${otherId}Dropdown`).querySelector('.dropdown-menu').classList.remove('show');
+            document.getElementById(`${otherId}Dropdown`).querySelector('.dropdown-toggle').classList.remove('active');
+
+            menu.classList.toggle('show');
+            toggle.classList.toggle('active');
+        });
+
+        options.forEach(option => {
+            option.addEventListener('click', () => {
+                const selectedValue = option.getAttribute('data-value');
+                const selectedText = option.textContent;
+
+                // Update the hidden input and the label
+                label.textContent = selectedText;
+                label.setAttribute('data-value', selectedValue);
+
+                // Remove 'selected' class from all options and add to the clicked one
+                options.forEach(opt => opt.classList.remove('selected'));
+                option.classList.add('selected');
+
+                // Close the dropdown
+                menu.classList.remove('show');
+                toggle.classList.remove('active');
+            });
+        });
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target)) {
+                menu.classList.remove('show');
+                toggle.classList.remove('active');
             }
         });
     }
@@ -75,12 +277,39 @@ class GitHubPRTracker {
         }
     }
 
+    async loadFilters() {
+        try {
+            const result = await chrome.storage.sync.get(['filters']);
+            if (result.filters) {
+                // Merge loaded filters with defaults to prevent errors if new filters are added
+                this.filters = { ...this.filters, ...result.filters };
+            }
+        } catch (error) {
+            console.error('Error loading filters:', error);
+        }
+    }
+
+    async loadSortSettings() {
+        try {
+            const result = await chrome.storage.sync.get(['sort']);
+            if (result.sort) {
+                this.sort = result.sort;
+            }
+        } catch (error) {
+            console.error('Error loading sort settings:', error);
+        }
+    }
+
     async loadCachedData() {
         try {
-            const result = await chrome.storage.local.get(['cachedPRs', 'lastUpdated', 'userInfo']);
+            const result = await chrome.storage.local.get(['cachedPRs', 'lastUpdated', 'userInfo', 'cachedTeamMembers', 'teamMembersLastUpdated']);
             this.cache.prs = result.cachedPRs || [];
             this.cache.lastUpdated = result.lastUpdated ? new Date(result.lastUpdated) : null;
             this.cache.userInfo = result.userInfo || null;
+            this.teamMembers = result.cachedTeamMembers || [];
+            this.teamMembersLastUpdated = result.teamMembersLastUpdated ? new Date(result.teamMembersLastUpdated) : null;
+            this.organizations = result.cachedOrganizations || [];
+            this.organizationsLastUpdated = result.organizationsLastUpdated ? new Date(result.organizationsLastUpdated) : null;
         } catch (error) {
             console.error('Error loading cached data:', error);
         }
@@ -135,7 +364,9 @@ class GitHubPRTracker {
             this.hideSettingsModal();
             this.updateStatus('Settings saved', 'success');
             
-            // Load pull requests
+            // Load team members and pull requests
+            await this.loadTeamMembers();
+            await this.loadOrganizations();
             await this.loadPullRequests();
             
         } catch (error) {
@@ -159,10 +390,46 @@ class GitHubPRTracker {
                 const userResponse = await this.makeGitHubRequest('/user');
                 this.cache.userInfo = userResponse;
             }
+
+            // Fetch team members for author filter
+            await this.loadTeamMembers();
             
-            // Search for PRs that need review
-            const searchQuery = `type:pr state:open review-requested:${this.cache.userInfo.login}`;
-            const searchResponse = await this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`);
+            // Fetch organizations
+            await this.loadOrganizations();
+
+            // If the user is not part of any organization, there are no PRs to show
+            if (this.organizations.length === 0) {
+                this.cache.prs = [];
+                this.renderPullRequests();
+                this.updateStatus('Ready', 'success');
+                return;
+            }
+
+            const orgQuery = (this.filters.organization && this.filters.organization.length > 0
+                ? this.filters.organization
+                : this.organizations
+            ).map(org => `org:${org}`).join(' ');
+            
+            // Search for PRs
+            let searchPromises = [];
+            if (this.filters.author && this.filters.author.length > 0) {
+                this.filters.author.forEach(author => {
+                    const searchQuery = `type:pr state:open archived:false author:${author} ${orgQuery} -reviewed-by:${this.cache.userInfo.login}`;
+                    searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
+                });
+            } else {
+                const searchQuery = `type:pr state:open archived:false review-requested:${this.cache.userInfo.login} ${orgQuery}`;
+                searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
+            }
+
+            const searchResponses = await Promise.all(searchPromises);
+            
+            const allItems = searchResponses.flatMap(response => response.items);
+            
+            // Remove duplicates by ID
+            const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
+            
+            const searchResponse = { items: uniqueItems };
             
             // Get detailed PR information
             const prs = await Promise.all(
@@ -348,6 +615,34 @@ class GitHubPRTracker {
         return await response.json();
     }
 
+    async makeGitHubRequestWithPagination(endpoint, additionalHeaders = {}) {
+        let allResults = [];
+        let url = `https://api.github.com${endpoint}`;
+
+        while (url) {
+            const headers = {
+                'Authorization': `token ${this.apiToken}`,
+                'Accept': 'application/vnd.github.v3+json',
+                ...additionalHeaders
+            };
+
+            const response = await fetch(url, { headers });
+
+            if (!response.ok) {
+                throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+            }
+
+            const results = await response.json();
+            allResults = allResults.concat(results);
+
+            const linkHeader = response.headers.get('Link');
+            const nextLink = linkHeader ? linkHeader.split(',').find(s => s.includes('rel="next"')) : null;
+            url = nextLink ? nextLink.match(/<(.*)>/)[1] : null;
+        }
+
+        return allResults;
+    }
+
     renderPullRequests() {
         const prList = document.getElementById('prList');
         const emptyState = document.getElementById('emptyState');
@@ -363,20 +658,41 @@ class GitHubPRTracker {
             emptyState.style.display = 'block';
             prList.style.display = 'none';
         } else {
-            prList.style.display = 'block';
-            prList.innerHTML = this.cache.prs.map(pr => this.createPRElement(pr)).join('');
+            // Apply filters to get the filtered list of PRs
+            const filteredPRs = this.getFilteredPRs();
             
-            // Add click handlers
-            prList.querySelectorAll('.pr-item').forEach((item, index) => {
-                item.addEventListener('click', () => {
-                    chrome.tabs.create({ url: this.cache.prs[index].html_url });
+            // Apply sorting to the filtered list of PRs
+            const sortedPRs = this.getSortedPRs(filteredPRs);
+            
+            if (sortedPRs.length === 0) {
+                // Show empty state for filtered results
+                emptyState.style.display = 'block';
+                prList.style.display = 'none';
+                document.querySelector('#emptyState h3').textContent = 'No matching pull requests';
+                document.querySelector('#emptyState p').textContent = 'No pull requests match your current filters.';
+            } else {
+                prList.style.display = 'block';
+                prList.innerHTML = sortedPRs.map(pr => this.createPRElement(pr)).join('');
+                
+                // Add click handlers
+                prList.querySelectorAll('.pr-item').forEach((item, index) => {
+                    item.addEventListener('click', () => {
+                        chrome.tabs.create({ url: sortedPRs[index].html_url });
+                    });
                 });
-            });
+                
+                // Update display if filters are active
+                const hasActiveFilters = Object.values(this.filters).some(arr => arr.length > 0);
+                const totalPRsSpan = document.getElementById('totalPRs');
+                if (hasActiveFilters) {
+                    totalPRsSpan.textContent = `${filteredPRs.length}/${this.cache.prs.length}`;
+                } else {
+                    totalPRsSpan.textContent = filteredPRs.length;
+                }
+            }
         }
         
-        // Update stats
-        document.getElementById('totalPRs').textContent = this.cache.prs.length;
-        
+        // Update last updated time
         if (this.cache.lastUpdated) {
             document.getElementById('lastUpdated').textContent = 
                 `Updated ${this.formatRelativeTime(this.cache.lastUpdated)}`;
@@ -384,16 +700,19 @@ class GitHubPRTracker {
     }
 
     createPRElement(pr) {
-        const labels = pr.labels.map(label => 
+        const labels = pr.labels.map(label =>
             `<span class="pr-label" style="background-color: #${label.color}20; color: #${label.color}">${label.name}</span>`
         ).join('');
-        
+
         // Generate approval status indicator
         const approvalStatus = this.getApprovalStatusHTML(pr.approvalStatus);
-        
+
         // Generate pipeline status indicator
         const pipelineStatus = this.getPipelineStatusHTML(pr.pipelineStatus);
-        
+
+        // Generate approval counter
+        const approvalCounter = this.getApprovalCounterHTML(pr.approvalStatus);
+
         return `
             <div class="pr-item">
                 <div class="pr-header">
@@ -417,6 +736,16 @@ class GitHubPRTracker {
                 <div class="pr-status-row">
                     ${approvalStatus}
                     ${pipelineStatus}
+                </div>
+                <div class="pr-status-row">
+                    <span class="status-badge approval-counter" title="${pr.approvalStatus.approvals} approvals">
+                        <i class="fas fa-thumbs-up"></i>
+                        ${pr.approvalStatus.approvals}
+                    </span>
+                    <span class="status-badge time-lapsed" title="Time since last commit">
+                        <i class="fas fa-history"></i>
+                        ${this.formatRelativeTime(new Date(pr.updated_at))} since last commit
+                    </span>
                 </div>
                 ${labels ? `<div class="pr-labels">${labels}</div>` : ''}
             </div>
@@ -464,6 +793,19 @@ class GitHubPRTracker {
             </span>
         `;
     }
+
+    getApprovalCounterHTML(approvalStatus) {
+        if (!approvalStatus || approvalStatus.approvals === 0) {
+            return '';
+        }
+
+        return `
+            <span class="status-badge approval-counter" title="${approvalStatus.approvals} approvals">
+                <i class="fas fa-thumbs-up"></i>
+                ${approvalStatus.approvals}
+            </span>
+        `;
+    }
     
     getPipelineStatusHTML(pipelineStatus) {
         if (!pipelineStatus || pipelineStatus.status === 'none') {
@@ -507,6 +849,67 @@ class GitHubPRTracker {
         `;
     }
 
+    async loadTeamMembers() {
+        if (!this.apiToken) return;
+
+        const now = new Date();
+        const shouldRefreshTeamMembers = !this.teamMembersLastUpdated || 
+                                         (now - this.teamMembersLastUpdated) / (1000 * 60) >= this.refreshInterval;
+
+        if (!shouldRefreshTeamMembers && this.teamMembers.length > 0) {
+            return; // Use cached data if fresh
+        }
+
+        try {
+            const teams = await this.makeGitHubRequestWithPagination('/user/teams');
+            const teamMemberPromises = teams.map(team => this.makeGitHubRequestWithPagination(`/orgs/${team.organization.login}/teams/${team.slug}/members`));
+            const teamMembers = await Promise.all(teamMemberPromises);
+            
+            const allMembers = new Set();
+            teamMembers.forEach(members => {
+                members.forEach(member => allMembers.add(member.login));
+            });
+
+            this.teamMembers = [...allMembers].sort();
+            this.teamMembersLastUpdated = now;
+
+            await chrome.storage.local.set({
+                cachedTeamMembers: this.teamMembers,
+                teamMembersLastUpdated: this.teamMembersLastUpdated.toISOString()
+            });
+
+        } catch (error) {
+            console.error('Error loading team members:', error);
+            // We can proceed without team members, the author list will be populated from PRs
+        }
+    }
+
+    async loadOrganizations() {
+        if (!this.apiToken) return;
+
+        const now = new Date();
+        const shouldRefreshOrganizations = !this.organizationsLastUpdated || 
+                                           (now - this.organizationsLastUpdated) / (1000 * 60) >= this.refreshInterval;
+
+        if (!shouldRefreshOrganizations && this.organizations.length > 0) {
+            return; // Use cached data if fresh
+        }
+
+        try {
+            const orgs = await this.makeGitHubRequestWithPagination('/user/orgs');
+            this.organizations = orgs.map(org => org.login);
+            this.organizationsLastUpdated = now;
+
+            await chrome.storage.local.set({
+                cachedOrganizations: this.organizations,
+                organizationsLastUpdated: this.organizationsLastUpdated.toISOString()
+            });
+
+        } catch (error) {
+            console.error('Error loading organizations:', error);
+        }
+    }
+
     showLoading() {
         document.getElementById('loadingState').style.display = 'block';
         document.getElementById('emptyState').style.display = 'none';
@@ -529,6 +932,61 @@ class GitHubPRTracker {
 
     hideSettingsModal() {
         document.getElementById('settingsModal').style.display = 'none';
+    }
+
+    showSortModal() {
+        // Set current sort values in the modal
+        this.setSortDropdownValue('sortBy', this.sort.by);
+        this.setSortDropdownValue('sortOrder', this.sort.order);
+        document.getElementById('sortModal').style.display = 'flex';
+    }
+
+    setSortDropdownValue(id, value) {
+        const dropdown = document.getElementById(`${id}Dropdown`);
+        const label = dropdown.querySelector('.dropdown-label');
+        const options = dropdown.querySelectorAll('.dropdown-option');
+
+        const selectedOption = Array.from(options).find(opt => opt.getAttribute('data-value') === value);
+
+        if (selectedOption) {
+            label.textContent = selectedOption.textContent;
+            label.setAttribute('data-value', value);
+            options.forEach(opt => opt.classList.remove('selected'));
+            selectedOption.classList.add('selected');
+        } else {
+            // Reset to default if value not found
+            const defaultText = label.getAttribute('data-default');
+            label.textContent = defaultText;
+            label.removeAttribute('data-value');
+            options.forEach(opt => opt.classList.remove('selected'));
+        }
+    }
+
+    hideSortModal() {
+        document.getElementById('sortModal').style.display = 'none';
+    }
+
+    applySort() {
+        const sortBy = document.querySelector('#sortByDropdown .dropdown-label').getAttribute('data-value');
+        const sortOrder = document.querySelector('#sortOrderDropdown .dropdown-label').getAttribute('data-value');
+
+        if (!sortBy || !sortOrder) {
+            // Handle case where a value might not be selected
+            console.warn('Sort field or order not selected.');
+            return;
+        }
+
+        this.sort = { by: sortBy, order: sortOrder };
+
+        // Save sort settings to storage
+        try {
+            chrome.storage.sync.set({ sort: this.sort });
+        } catch (error) {
+            console.error('Error saving sort settings:', error);
+        }
+
+        this.hideSortModal();
+        this.renderPullRequests();
     }
 
     togglePasswordVisibility() {
@@ -588,6 +1046,377 @@ class GitHubPRTracker {
         div.textContent = text;
         return div.innerHTML;
     }
+    
+    // Filter Modal Methods
+    async showFilterModal() {
+        // Ensure team members and organizations are loaded before showing the filter modal
+        if (this.teamMembers.length === 0) {
+            await this.loadTeamMembers();
+        }
+        if (this.organizations.length === 0) {
+            await this.loadOrganizations();
+        }
+
+        // Populate filter dropdowns first
+        this.populateFilterOptions();
+        document.getElementById('filterModal').style.display = 'flex';
+        
+        // Close any open dropdowns
+        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        dropdowns.forEach(id => {
+            document.querySelector(`#${id}Dropdown .dropdown-menu`).classList.remove('show');
+            document.querySelector(`#${id}Dropdown .dropdown-toggle`).classList.remove('active');
+        });
+        
+        // Update filter preview
+        this.updateFilterPreview();
+    }
+    
+    hideFilterModal() {
+        document.getElementById('filterModal').style.display = 'none';
+    }
+    
+    populateFilterOptions() {
+        if (!this.cache.prs || this.cache.prs.length === 0) return;
+        
+        // Get unique authors and repositories
+        const authors = new Set(this.teamMembers);
+        const organizations = new Set(this.organizations);
+        const repositories = new Set();
+        
+        this.cache.prs.forEach(pr => {
+            authors.add(pr.user.login);
+            repositories.add(pr.repository.full_name);
+        });
+        
+        // Populate author dropdown
+        const authorOptions = document.getElementById('authorOptions');
+        this.populateCheckboxOptions(authorOptions, authors, this.filters.author);
+
+        // Populate organization dropdown
+        const organizationOptions = document.getElementById('organizationOptions');
+        this.populateCheckboxOptions(organizationOptions, organizations, this.filters.organization);
+        
+        // Populate repository dropdown
+        const repoOptions = document.getElementById('repoOptions');
+        this.populateCheckboxOptions(repoOptions, repositories, this.filters.repository);
+        
+        // Set selected values for other dropdowns
+        this.setCheckboxValues('ciStatusOptions', this.filters.ciStatus);
+        this.setCheckboxValues('approvalOptions', this.filters.approval);
+
+        // Update dropdown labels
+        this.updateDropdownLabels();
+
+        // Re-attach search functionality
+        this.setupDropdownSearch();
+    }
+    
+    populateCheckboxOptions(container, optionsSet, selectedValues) {
+        // Clear existing options
+        container.innerHTML = '';
+        
+        // Add sorted options with checkboxes
+        [...optionsSet].sort().forEach(value => {
+            const isSelected = selectedValues.includes(value);
+            
+            const optionDiv = document.createElement('div');
+            optionDiv.className = 'dropdown-option';
+            
+            const label = document.createElement('label');
+            
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = value;
+            checkbox.checked = isSelected;
+            checkbox.id = `filter-${container.id}-${value.replace(/\s+/g, '-')}`;
+
+            const textSpan = document.createElement('span');
+            textSpan.textContent = value;
+
+            label.htmlFor = checkbox.id;
+            label.appendChild(checkbox);
+            label.appendChild(textSpan);
+            optionDiv.appendChild(label);
+            container.appendChild(optionDiv);
+        });
+    }
+    
+    setCheckboxValues(containerId, selectedValues) {
+        if (!selectedValues || selectedValues.length === 0) return;
+        
+        const container = document.getElementById(containerId);
+        const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+        
+        checkboxes.forEach(checkbox => {
+            checkbox.checked = selectedValues.includes(checkbox.value);
+        });
+    }
+    
+    updateDropdownLabels() {
+        const dropdownMap = [
+            {id: 'author', filterKey: 'author'},
+            {id: 'organization', filterKey: 'organization'},
+            {id: 'repo', filterKey: 'repository'},
+            {id: 'ciStatus', filterKey: 'ciStatus'},
+            {id: 'approval', filterKey: 'approval'}
+        ];
+        
+        dropdownMap.forEach(({id, filterKey}) => {
+            const selected = this.filters[filterKey] || [];
+            const label = document.querySelector(`#${id}Dropdown .dropdown-label`);
+            
+            if (!label) return; // Skip if element doesn't exist
+            
+            if (selected.length === 0) {
+                label.textContent = `Select ${id === 'ciStatus' ? 'CI Statuses' : 
+                                    id === 'repo' ? 'Repositories' : 
+                                    id === 'author' ? 'Authors' : 
+                                    'Approval Statuses'}`;
+            } else if (selected.length === 1) {
+                label.textContent = selected[0];
+            } else {
+                label.textContent = `${selected.length} selected`;
+            }
+        });
+    }
+    
+    clearFilters() {
+        this.filters = {
+            author: [],
+            organization: [],
+            repository: [],
+            ciStatus: [],
+            approval: []
+        };
+        
+        // Reset all checkboxes in dropdowns
+        const optionContainers = ['authorOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions'];
+        optionContainers.forEach(id => {
+            const container = document.getElementById(id);
+            const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = false;
+            });
+        });
+        
+        // Update dropdown labels
+        this.updateDropdownLabels();
+        
+        // Update filter button state
+        const filterBtn = document.getElementById('filterBtn');
+        filterBtn.classList.remove('filter-active');
+        
+        // Re-render PRs
+        this.renderPullRequests();
+    }
+    
+    updateFilterPreview() {
+        // Calculate a preview of how many PRs would match the current filter selection
+        const tempAuthorValues = this.getCheckedValues('authorOptions');
+        const tempOrganizationValues = this.getCheckedValues('organizationOptions');
+        const tempRepoValues = this.getCheckedValues('repoOptions');
+        const tempCiValues = this.getCheckedValues('ciStatusOptions');
+        const tempApprovalValues = this.getCheckedValues('approvalOptions');
+        
+        const tempFilters = {
+            author: tempAuthorValues,
+            organization: tempOrganizationValues,
+            repository: tempRepoValues,
+            ciStatus: tempCiValues,
+            approval: tempApprovalValues
+        };
+        
+        // Count how many PRs would match these filters
+        let matchCount = 0;
+        
+        if (this.cache.prs) {
+            matchCount = this.cache.prs.filter(pr => {
+                // Filter by author
+                if (tempFilters.author.length > 0 && !tempFilters.author.includes(pr.user.login)) {
+                    return false;
+                }
+
+                // Filter by organization
+                if (tempFilters.organization.length > 0 && !tempFilters.organization.includes(pr.repository.full_name.split('/')[0])) {
+                    return false;
+                }
+                
+                // Filter by repository
+                if (tempFilters.repository.length > 0 && !tempFilters.repository.includes(pr.repository.full_name)) {
+                    return false;
+                }
+                
+                // Filter by CI status
+                if (tempFilters.ciStatus.length > 0 && !tempFilters.ciStatus.includes(pr.pipelineStatus?.status)) {
+                    return false;
+                }
+                
+                // Filter by approval status
+                if (tempFilters.approval.length > 0 && !tempFilters.approval.includes(pr.approvalStatus?.status)) {
+                    return false;
+                }
+                
+                return true;
+            }).length;
+        }
+        
+        // Update the apply button with match count
+        const applyBtn = document.getElementById('applyFilterBtn');
+        if (matchCount > 0) {
+            applyBtn.innerHTML = `<i class="fas fa-filter"></i> Apply Filters (${matchCount} matches)`;
+        } else {
+            applyBtn.innerHTML = '<i class="fas fa-filter"></i> Apply Filters';
+        }
+        
+        // Update dropdown labels based on selection
+        const dropdownIds = [
+            { filterId: 'author', optionsId: 'authorOptions' },
+            { filterId: 'repo', optionsId: 'repoOptions' },
+            { filterId: 'ciStatus', optionsId: 'ciStatusOptions' },
+            { filterId: 'approval', optionsId: 'approvalOptions' }
+        ];
+        
+        dropdownIds.forEach(({ filterId, optionsId }) => {
+            const selected = this.getCheckedValues(optionsId);
+            const label = document.querySelector(`#${filterId}Dropdown .dropdown-label`);
+            
+            if (selected.length === 0) {
+                label.textContent = `Select ${filterId === 'ciStatus' ? 'CI Statuses' : 
+                                    filterId === 'repo' ? 'Repositories' : 
+                                    filterId === 'author' ? 'Authors' : 
+                                    'Approval Statuses'}`;
+            } else if (selected.length === 1) {
+                label.textContent = selected[0];
+            } else {
+                label.textContent = `${selected.length} selected`;
+            }
+        });
+    }
+    
+    getCheckedValues(containerId) {
+        const container = document.getElementById(containerId);
+        const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+        const result = [];
+        
+        checkboxes.forEach(checkbox => {
+            if (checkbox.checked) {
+                result.push(checkbox.value);
+            }
+        });
+        
+        return result;
+    }
+    
+    applyFilters() {
+        // Get values from custom dropdowns
+        this.filters.author = this.getCheckedValues('authorOptions');
+        this.filters.organization = this.getCheckedValues('organizationOptions');
+        this.filters.repository = this.getCheckedValues('repoOptions');
+        this.filters.ciStatus = this.getCheckedValues('ciStatusOptions');
+        this.filters.approval = this.getCheckedValues('approvalOptions');
+        
+        // Save filters to storage
+        try {
+            chrome.storage.sync.set({ filters: this.filters });
+        } catch (error) {
+            console.error('Error saving filters:', error);
+        }
+        
+        // Update filter button state (add indicator if filters are active)
+        const filterBtn = document.getElementById('filterBtn');
+        const hasActiveFilters = Object.values(this.filters).some(arr => arr.length > 0);
+        
+        if (hasActiveFilters) {
+            filterBtn.classList.add('filter-active');
+        } else {
+            filterBtn.classList.remove('filter-active');
+        }
+        
+        // Close modal and re-render PRs
+        this.hideFilterModal();
+        this.renderPullRequests();
+    }
+    
+    getFilteredPRs() {
+        if (!this.cache.prs) return [];
+        
+        return this.cache.prs.filter(pr => {
+            // Filter by author - if any authors are selected, PR author must be in the list
+            if (this.filters.author.length > 0 && !this.filters.author.includes(pr.user.login)) {
+                return false;
+            }
+
+            // Filter by organization - if any organizations are selected, PR organization must be in the list
+            if (this.filters.organization.length > 0 && !this.filters.organization.includes(pr.repository.full_name.split('/')[0])) {
+                return false;
+            }
+            
+            // Filter by repository - if any repos are selected, PR repo must be in the list
+            if (this.filters.repository.length > 0 && !this.filters.repository.includes(pr.repository.full_name)) {
+                return false;
+            }
+            
+            // Filter by CI status - if any statuses are selected, PR CI status must be in the list
+            if (this.filters.ciStatus.length > 0 && !this.filters.ciStatus.includes(pr.pipelineStatus?.status)) {
+                return false;
+            }
+            
+            // Filter by approval status - if any approval statuses are selected, PR approval must be in the list
+            if (this.filters.approval.length > 0 && !this.filters.approval.includes(pr.approvalStatus?.status)) {
+                return false;
+            }
+            
+            return true;
+        });
+    }
+
+    getSortedPRs(prs) {
+        const { by, order } = this.sort;
+
+        return [...prs].sort((a, b) => {
+            let valA, valB;
+
+            switch (by) {
+                case 'updated_at':
+                case 'created_at':
+                    valA = new Date(a[by]).getTime();
+                    valB = new Date(b[by]).getTime();
+                    break;
+                case 'title':
+                    valA = a.title.toLowerCase();
+                    valB = b.title.toLowerCase();
+                    break;
+                case 'repository':
+                    valA = a.repository.name.toLowerCase();
+                    valB = b.repository.name.toLowerCase();
+                    break;
+                case 'author':
+                    valA = a.user.login.toLowerCase();
+                    valB = b.user.login.toLowerCase();
+                    break;
+                case 'approval_status':
+                    valA = a.approvalStatus?.status || '';
+                    valB = b.approvalStatus?.status || '';
+                    break;
+                case 'ci_status':
+                    valA = a.pipelineStatus?.status || '';
+                    valB = b.pipelineStatus?.status || '';
+                    break;
+                default:
+                    valA = new Date(a.updated_at).getTime();
+                    valB = new Date(b.updated_at).getTime();
+            }
+
+            if (valA < valB) {
+                return order === 'asc' ? -1 : 1;
+            }
+            if (valA > valB) {
+                return order === 'asc' ? 1 : -1;
+            }
+            return 0;
+        });
+    }
 }
 
 // Initialize the tracker when the popup loads
@@ -604,4 +1433,3 @@ style.textContent = `
     }
 `;
 document.head.appendChild(style);
-

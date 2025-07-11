@@ -17,6 +17,12 @@
                     <span>PR Tracker</span>
                 </div>
                 <div class="header-actions">
+                    <button class="btn-icon sort-btn" id="sortBtn" title="Sort">
+                        <i class="fas fa-sort"></i>
+                    </button>
+                    <button class="btn-icon filter-btn" id="filterBtn" title="Filter">
+                        <i class="fas fa-filter"></i>
+                    </button>
                     <button class="btn-icon refresh-btn" id="refreshBtn" title="Refresh">
                         <i class="fas fa-sync-alt"></i>
                     </button>
@@ -26,15 +32,6 @@
                 </div>
             </div>
         </header>
-
-        <!-- Status Bar -->
-        <div class="status-bar" id="statusBar">
-            <div class="status-content">
-                <i class="fas fa-circle status-indicator" id="statusIndicator"></i>
-                <span class="status-text" id="statusText">Ready</span>
-                <span class="last-updated" id="lastUpdated"></span>
-            </div>
-        </div>
 
         <!-- Main Content -->
         <main class="main-content">
@@ -76,11 +73,21 @@
 
         <!-- Footer -->
         <footer class="footer">
-            <div class="footer-stats">
-                <span class="stat-item">
-                    <i class="fas fa-clock"></i>
-                    <span id="totalPRs">0</span> pending
-                </span>
+            <div class="footer-content">
+                <div class="status-content">
+                    <i class="fas fa-circle status-indicator" id="statusIndicator"></i>
+                    <span class="status-text" id="statusText">Ready</span>
+                </div>
+                <div class="footer-stats">
+                    <span class="stat-item" id="totalPRsContainer">
+                        <i class="fas fa-pull-request"></i>
+                        <span id="totalPRs">0</span>
+                    </span>
+                    <span class="stat-item" id="lastUpdatedContainer">
+                        <i class="fas fa-clock"></i>
+                        <span id="lastUpdated">never</span>
+                    </span>
+                </div>
             </div>
         </footer>
     </div>
@@ -126,6 +133,250 @@
                 <button type="submit" form="settingsForm" class="btn-primary">
                     <i class="fas fa-save"></i>
                     Save Settings
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Modal -->
+    <div class="modal-overlay" id="filterModal" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>Filter Pull Requests</h2>
+                <button class="btn-icon close-btn" id="closeFilterBtn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-content">
+                <form id="filterForm">
+                    <div class="form-group">
+                        <label>Author</label>
+                        <div class="custom-dropdown" id="authorDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label">Select Authors</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-search">
+                                    <input type="text" placeholder="Search authors..." class="search-input">
+                                </div>
+                                <div class="dropdown-options" id="authorOptions">
+                                    <!-- Authors will be dynamically populated -->
+                                </div>
+                                <div class="dropdown-actions">
+                                    <button type="button" class="btn-link select-all">Select All</button>
+                                    <button type="button" class="btn-link deselect-all">Deselect All</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Organization</label>
+                        <div class="custom-dropdown" id="organizationDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label">Select Organizations</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-search">
+                                    <input type="text" placeholder="Search organizations..." class="search-input">
+                                </div>
+                                <div class="dropdown-options" id="organizationOptions">
+                                    <!-- Organizations will be dynamically populated -->
+                                </div>
+                                <div class="dropdown-actions">
+                                    <button type="button" class="btn-link select-all">Select All</button>
+                                    <button type="button" class="btn-link deselect-all">Deselect All</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Repository</label>
+                        <div class="custom-dropdown" id="repoDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label">Select Repositories</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-search">
+                                    <input type="text" placeholder="Search repositories..." class="search-input">
+                                </div>
+                                <div class="dropdown-options" id="repoOptions">
+                                    <!-- Repositories will be dynamically populated -->
+                                </div>
+                                <div class="dropdown-actions">
+                                    <button type="button" class="btn-link select-all">Select All</button>
+                                    <button type="button" class="btn-link deselect-all">Deselect All</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>CI Status</label>
+                        <div class="custom-dropdown" id="ciStatusDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label">Select CI Statuses</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-options" id="ciStatusOptions">
+                                    <div class="dropdown-option">
+                                        <label for="ci-success">
+                                            <input type="checkbox" id="ci-success" value="success">
+                                            <span>Passing</span>
+                                        </label>
+                                    </div>
+                                    <div class="dropdown-option">
+                                        <label for="ci-failure">
+                                            <input type="checkbox" id="ci-failure" value="failure">
+                                            <span>Failing</span>
+                                        </label>
+                                    </div>
+                                    <div class="dropdown-option">
+                                        <label for="ci-running">
+                                            <input type="checkbox" id="ci-running" value="pending">
+                                            <span>Running</span>
+                                        </label>
+                                    </div>
+                                    <div class="dropdown-option">
+                                        <label for="ci-none">
+                                            <input type="checkbox" id="ci-none" value="none">
+                                            <span>No CI</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="dropdown-actions">
+                                    <button type="button" class="btn-link select-all">Select All</button>
+                                    <button type="button" class="btn-link deselect-all">Deselect All</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Approval Status</label>
+                        <div class="custom-dropdown" id="approvalDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label">Select Approval Statuses</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-options" id="approvalOptions">
+                                    <div class="dropdown-option">
+                                        <label for="approval-approved">
+                                            <input type="checkbox" id="approval-approved" value="approved">
+                                            <span>Approved</span>
+                                        </label>
+                                    </div>
+                                    <div class="dropdown-option">
+                                        <label for="approval-changes-requested">
+                                            <input type="checkbox" id="approval-changes-requested" value="changes_requested">
+                                            <span>Changes Requested</span>
+                                        </label>
+                                    </div>
+                                    <div class="dropdown-option">
+                                        <label for="approval-commented">
+                                            <input type="checkbox" id="approval-commented" value="commented">
+                                            <span>Commented</span>
+                                        </label>
+                                    </div>
+                                    <div class="dropdown-option">
+                                        <label for="approval-pending">
+                                            <input type="checkbox" id="approval-pending" value="pending">
+                                            <span>Pending Review</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="dropdown-actions">
+                                    <button type="button" class="btn-link select-all">Select All</button>
+                                    <button type="button" class="btn-link deselect-all">Deselect All</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="clearFilterBtn">Clear Filters</button>
+                <button type="button" id="applyFilterBtn" class="btn-primary">
+                    <i class="fas fa-filter"></i>
+                    Apply Filters
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sort Modal -->
+    <div class="modal-overlay" id="sortModal" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>Sort Pull Requests</h2>
+                <button class="btn-icon close-btn" id="closeSortBtn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-content">
+                <form id="sortForm">
+                    <div class="form-group">
+                        <label>Sort By</label>
+                        <div class="custom-dropdown" id="sortByDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label" data-default="Select sort field">Select sort field</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-options" id="sortByOptions">
+                                    <div class="dropdown-option" data-value="updated_at">
+                                        <label><span>Last Updated</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="created_at">
+                                        <label><span>Created Date</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="title">
+                                        <label><span>Title</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="repository">
+                                        <label><span>Repository</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="author">
+                                        <label><span>Author</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="approval_status">
+                                        <label><span>Approval Status</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="ci_status">
+                                        <label><span>CI Status</span></label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Order</label>
+                        <div class="custom-dropdown" id="sortOrderDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label" data-default="Select sort order">Select sort order</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-options" id="sortOrderOptions">
+                                    <div class="dropdown-option" data-value="desc">
+                                        <label><span>Descending</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="asc">
+                                        <label><span>Ascending</span></label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="cancelSortBtn">Cancel</button>
+                <button type="button" id="applySortBtn" class="btn-primary">
+                    <i class="fas fa-sort"></i>
+                    Apply Sort
                 </button>
             </div>
         </div>
