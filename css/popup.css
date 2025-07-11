@@ -259,6 +259,10 @@ body {
 }
 
 .pr-item.draft {
+  border: 1px solid #d29922;
+}
+
+.pr-item.draft:hover {
   border: 1px solid #FFD700;
 }
 

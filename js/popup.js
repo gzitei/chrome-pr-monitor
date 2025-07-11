@@ -1281,6 +1281,11 @@ class GitHubPRTracker {
         this.setCheckboxValues('ciStatusOptions', this.filters.ciStatus);
         this.setCheckboxValues('approvalOptions', this.filters.approval);
         this.setCheckboxValues('draftOptions', this.filters.draft);
+        this.setCheckboxValues('draftOptions', this.filters.draft);
+
+        // Populate draft dropdown
+        const draftOptions = document.getElementById('draftOptions');
+        this.populateCheckboxOptions(draftOptions, new Set(['true', 'false']), this.filters.draft);
 
         // Update dropdown labels
         this.updateDropdownLabels();
@@ -1521,6 +1526,7 @@ class GitHubPRTracker {
         this.filters.approval = this.getCheckedValues('approvalOptions');
         this.filters.approvalCount.operator = document.getElementById('approvalCountOperator').value;
         this.filters.approvalCount.value = parseInt(document.getElementById('approvalCountValue').value);
+        this.filters.draft = this.getCheckedValues('draftOptions');
         
         // Save filters to storage
         try {
@@ -1579,6 +1585,19 @@ class GitHubPRTracker {
                 if (!this.filters.draft.includes(isDraft)) {
                     return false;
                 }
+            }
+
+            // Filter by approval count
+            const approvalCount = pr.approvalStatus?.approvals || 0;
+            const operator = this.filters.approvalCount.operator;
+            const value = this.filters.approvalCount.value;
+
+            if (operator === 'equals' && approvalCount !== value) {
+                return false;
+            } else if (operator === 'greaterThan' && approvalCount <= value) {
+                return false;
+            } else if (operator === 'lessThan' && approvalCount >= value) {
+                return false;
             }
             
             return true;
