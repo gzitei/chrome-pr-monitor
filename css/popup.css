@@ -258,6 +258,10 @@ body {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
 }
 
+.pr-item.draft {
+  border: 1px solid #FFD700;
+}
+
 .pr-header {
   display: flex;
   justify-content: space-between;

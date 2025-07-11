@@ -867,7 +867,7 @@ class GitHubPRTracker {
         const draftBadge = pr.draft ? `<span class="status-badge draft-badge"><i class="fas fa-file-alt"></i> Draft</span>` : '';
 
         return `
-            <div class="pr-item">
+            <div class="pr-item${pr.draft ? ' draft' : ''}">
                 <div class="pr-header">
                     <div class="pr-title">${this.escapeHtml(pr.title)}</div>
                     <div class="pr-number">#${pr.number}</div>
