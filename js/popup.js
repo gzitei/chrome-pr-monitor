@@ -1285,7 +1285,7 @@ class GitHubPRTracker {
 
         // Populate draft dropdown
         const draftOptions = document.getElementById('draftOptions');
-        this.populateCheckboxOptions(draftOptions, new Set(['true', 'false']), this.filters.draft);
+        this.populateCheckboxOptions(draftOptions, new Set(['true', 'false']), this.filters.draft, {'true': 'Draft', 'false': 'Not Draft'});
 
         // Update dropdown labels
         this.updateDropdownLabels();
@@ -1294,7 +1294,7 @@ class GitHubPRTracker {
         this.setupDropdownSearch();
     }
     
-    populateCheckboxOptions(container, optionsSet, selectedValues) {
+    populateCheckboxOptions(container, optionsSet, selectedValues, displayMap = {}) {
         // Clear existing options
         container.innerHTML = '';
         
@@ -1314,7 +1314,7 @@ class GitHubPRTracker {
             checkbox.id = `filter-${container.id}-${value.replace(/\s+/g, '-')}`;
 
             const textSpan = document.createElement('span');
-            textSpan.textContent = value;
+            textSpan.textContent = displayMap[value] || value;
 
             label.htmlFor = checkbox.id;
             label.appendChild(checkbox);
@@ -1496,7 +1496,11 @@ class GitHubPRTracker {
                                     filterId === 'draft' ? 'Draft Status' :
                                     'Approval Statuses'}`;
             } else if (selected.length === 1) {
-                label.textContent = selected[0];
+                if (filterId === 'draft') {
+                    label.textContent = selected[0] === 'true' ? 'Draft' : 'Not Draft';
+                } else {
+                    label.textContent = selected[0];
+                }
             } else {
                 label.textContent = `${selected.length} selected`;
             }
