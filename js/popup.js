@@ -16,6 +16,7 @@ class GitHubPRTracker {
             repository: [],
             ciStatus: [],
             approval: [],
+            draft: [],
             approvalCount: { operator: 'equals', value: 0 }
         };
         this.sort = {
@@ -139,7 +140,7 @@ class GitHubPRTracker {
     }
     
     setupCustomDropdowns() {
-        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval', 'draft'];
         
         dropdowns.forEach(id => {
             const toggle = document.querySelector(`#${id}Dropdown .dropdown-toggle`);
@@ -170,7 +171,7 @@ class GitHubPRTracker {
     }
     
     setupFilterCheckboxes() {
-        const optionsContainers = ['authorOptions', 'organizationOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions'];
+        const optionsContainers = ['authorOptions', 'organizationOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
         
         optionsContainers.forEach(containerId => {
             const container = document.getElementById(containerId);
@@ -185,7 +186,7 @@ class GitHubPRTracker {
     }
     
     setupBulkSelectionButtons() {
-        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval', 'draft'];
         
         dropdowns.forEach(id => {
             const dropdown = document.querySelector(`#${id}Dropdown`);
@@ -308,8 +309,8 @@ class GitHubPRTracker {
             if (result.approvalCountFilter) {
                 this.filters.approvalCount = result.approvalCountFilter;
             }
-            if (result.approvalCountFilter) {
-                this.filters.approvalCount = result.approvalCountFilter;
+            if (result.draftFilter) {
+                this.filters.draft = result.draftFilter;
             }
         } catch (error) {
             console.error('Error loading filters:', error);
@@ -862,6 +863,9 @@ class GitHubPRTracker {
         // Generate approval counter
         const approvalCounter = this.getApprovalCounterHTML(pr.approvalStatus);
 
+        // Generate draft badge
+        const draftBadge = pr.draft ? `<span class="status-badge draft-badge"><i class="fas fa-file-alt"></i> Draft</span>` : '';
+
         return `
             <div class="pr-item">
                 <div class="pr-header">
@@ -889,6 +893,7 @@ class GitHubPRTracker {
                 <div class="pr-badges-row">
                     ${approvalStatus}
                     ${pipelineStatus}
+                    ${draftBadge}
                 </div>
                 <div class="pr-stats-row">
                     <span class="stat-item" title="${pr.approvalStatus.approvals} approvals">
@@ -1400,6 +1405,7 @@ class GitHubPRTracker {
         const tempApprovalValues = this.getCheckedValues('approvalOptions');
         const tempApprovalCountOperator = document.getElementById('approvalCountOperator').value;
         const tempApprovalCountValue = parseInt(document.getElementById('approvalCountValue').value);
+        const tempDraftValues = this.getCheckedValues('draftOptions');
         
         const tempFilters = {
             author: tempAuthorValues,
@@ -1407,6 +1413,7 @@ class GitHubPRTracker {
             repository: tempRepoValues,
             ciStatus: tempCiValues,
             approval: tempApprovalValues,
+            draft: tempDraftValues,
             approvalCount: { operator: tempApprovalCountOperator, value: tempApprovalCountValue }
         };
         
@@ -1470,7 +1477,8 @@ class GitHubPRTracker {
             { filterId: 'author', optionsId: 'authorOptions' },
             { filterId: 'repo', optionsId: 'repoOptions' },
             { filterId: 'ciStatus', optionsId: 'ciStatusOptions' },
-            { filterId: 'approval', optionsId: 'approvalOptions' }
+            { filterId: 'approval', optionsId: 'approvalOptions' },
+            { filterId: 'draft', optionsId: 'draftOptions' }
         ];
         
         dropdownIds.forEach(({ filterId, optionsId }) => {
@@ -1563,6 +1571,14 @@ class GitHubPRTracker {
             // Filter by approval status - if any approval statuses are selected, PR approval must be in the list
             if (this.filters.approval.length > 0 && !this.filters.approval.includes(pr.approvalStatus?.status)) {
                 return false;
+            }
+
+            // Filter by draft status
+            if (this.filters.draft.length > 0) {
+                const isDraft = pr.draft ? 'true' : 'false';
+                if (!this.filters.draft.includes(isDraft)) {
+                    return false;
+                }
             }
             
             return true;
