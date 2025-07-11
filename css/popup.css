@@ -48,7 +48,7 @@ body {
 
 .logo i {
     font-size: 20px;
-    color: #58a6ff;
+    color: #f0f6fc;
 }
 
 .header-actions {
@@ -333,9 +333,31 @@ body {
 .pr-status-row {
     display: flex;
     flex-wrap: wrap;
+    justify-content: space-between; /* Distribute items horizontally */
     gap: 8px;
     margin-top: 8px;
     margin-bottom: 4px;
+}
+
+.pr-stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between; /* Distribute items horizontally */
+    gap: 16px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #8b949e;
+}
+
+.pr-stats-row .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.pr-stats-row .stat-item i {
+    color: #58a6ff;
+    font-size: 10px;
 }
 
 .status-badge {
@@ -731,6 +753,11 @@ body {
 
 
 /* Animations */
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
 @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
@@ -745,6 +772,10 @@ body {
         opacity: 1;
         transform: translateY(0);
     }
+}
+
+.loading-spinner i {
+    animation: spin 1s linear infinite;
 }
 
 /* Scrollbar */

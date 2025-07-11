@@ -30,6 +30,7 @@ class GitHubPRTracker {
     }
 
     async init() {
+        this.showLoading(); // Show loading state immediately
         await this.loadSettings();
         await this.loadFilters();
         await this.loadSortSettings();
@@ -44,12 +45,13 @@ class GitHubPRTracker {
                 this.renderPullRequests();
             }
             
-            // Check if we need to refresh
+            // Check if we need to refresh or if cache is empty
             const shouldRefresh = this.shouldRefreshData();
             if (shouldRefresh || this.cache.prs.length === 0) {
                 await this.loadPullRequests();
             }
         } else {
+            this.hideLoading(); // Hide loading if settings modal is shown
             this.showSettingsModal();
         }
     }
@@ -393,7 +395,6 @@ class GitHubPRTracker {
         }
         
         try {
-            this.showLoading();
             this.updateStatus('Loading pull requests...', 'loading');
             
             // Get user info if not cached
@@ -423,13 +424,15 @@ class GitHubPRTracker {
             
             // Search for PRs
             let searchPromises = [];
+            const commonQueryPart = `type:pr state:open archived:false -reviewed-by:${this.cache.userInfo.login} ${orgQuery}`;
+
             if (this.filters.author && this.filters.author.length > 0) {
                 this.filters.author.forEach(author => {
-                    const searchQuery = `type:pr state:open archived:false author:${author} ${orgQuery} -reviewed-by:${this.cache.userInfo.login}`;
+                    const searchQuery = `author:${author} ${commonQueryPart}`;
                     searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
                 });
             } else {
-                const searchQuery = `type:pr state:open archived:false review-requested:${this.cache.userInfo.login} ${orgQuery}`;
+                const searchQuery = `review-requested:${this.cache.userInfo.login} ${commonQueryPart}`;
                 searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
             }
 
@@ -502,6 +505,8 @@ class GitHubPRTracker {
         } catch (error) {
             console.error('Error loading pull requests:', error);
             this.showError('Failed to load pull requests. Please check your connection and token.');
+        } finally {
+            this.hideLoading(); // Ensure loading is hidden after PRs are loaded or on error
         }
     }
 
@@ -510,8 +515,14 @@ class GitHubPRTracker {
             this.showError('GitHub token not configured');
             return;
         }
+
+        // Show loading state immediately
+        this.showMyPrsLoading();
+        this.showMyPrsModal();
         
         try {
+            this.showMyPrsLoading();
+            this.showMyPrsModal(); // Show modal immediately with loading state
             this.updateStatus('Loading your pull requests...', 'loading');
             
             // Get user info if not cached
@@ -570,11 +581,12 @@ class GitHubPRTracker {
             
             this.cache.myPrs = prs;
             this.renderMyPullRequestsModal();
-            this.showMyPrsModal();
+            this.hideMyPrsLoading(); // Hide loading after data is rendered
             this.updateStatus('Ready', 'success');
             
         } catch (error) {
             console.error('Error loading your pull requests:', error);
+            this.hideMyPrsLoading(); // Hide loading on error
             this.showError('Failed to load your pull requests. Please check your connection and token.');
         }
     }
@@ -585,6 +597,16 @@ class GitHubPRTracker {
 
     hideMyPrsModal() {
         document.getElementById('myPrsModal').style.display = 'none';
+    }
+
+    showMyPrsLoading() {
+        document.getElementById('myPrsLoadingState').style.display = 'block';
+        document.getElementById('myPrsList').style.display = 'none';
+    }
+
+    hideMyPrsLoading() {
+        document.getElementById('myPrsLoadingState').style.display = 'none';
+        document.getElementById('myPrsList').style.display = 'block';
     }
     
     calculateApprovalStatus(reviews) {
@@ -616,7 +638,7 @@ class GitHubPRTracker {
         };
         
         latestReviews.forEach(review => {
-            if (counts[review.state]) {
+            if (typeof counts[review.state] !== 'undefined') {
                 counts[review.state]++;
             }
         });
@@ -790,6 +812,8 @@ class GitHubPRTracker {
             document.getElementById('lastUpdated').textContent = 
                 `Updated ${this.formatRelativeTime(this.cache.lastUpdated)}`;
         }
+
+        this.hideLoading(); // Hide loading after rendering
     }
 
     renderMyPullRequestsModal() {
@@ -797,6 +821,7 @@ class GitHubPRTracker {
         
         if (this.cache.myPrs.length === 0) {
             prList.innerHTML = '<div class="empty-state"><h3>No open PRs</h3><p>You have no open pull requests.</p></div>';
+            prList.style.display = 'block'; // Ensure the list container is visible for the empty state
         } else {
             prList.innerHTML = this.cache.myPrs.map(pr => this.createPRElement(pr)).join('');
             
@@ -840,7 +865,7 @@ class GitHubPRTracker {
                     </span>
                     <span class="pr-time">
                         <i class="fas fa-clock"></i>
-                        ${this.formatRelativeTime(new Date(pr.updated_at))}
+                        ${this.formatRelativeTime(new Date(pr.created_at))}
                     </span>
                 </div>
                 <div class="pr-status-row">
@@ -855,6 +880,20 @@ class GitHubPRTracker {
                     <span class="status-badge time-lapsed" title="Time since last commit">
                         <i class="fas fa-history"></i>
                         ${this.formatRelativeTime(new Date(pr.updated_at))} since last commit
+                    </span>
+                </div>
+                <div class="pr-stats-row">
+                    <span class="stat-item" title="Lines changed">
+                        <i class="fas fa-exchange-alt"></i>
+                        ${pr.additions + pr.deletions}
+                    </span>
+                    <span class="stat-item" title="Commits">
+                        <i class="fas fa-code-commit"></i>
+                        ${pr.commits}
+                    </span>
+                    <span class="stat-item" title="Interactions (comments)">
+                        <i class="fas fa-comments"></i>
+                        ${pr.comments}
                     </span>
                 </div>
                 ${labels ? `<div class="pr-labels">${labels}</div>` : ''}
@@ -1027,6 +1066,10 @@ class GitHubPRTracker {
         document.getElementById('prList').style.display = 'none';
     }
 
+    hideLoading() {
+        document.getElementById('loadingState').style.display = 'none';
+    }
+
     showError(message) {
         document.getElementById('errorState').style.display = 'block';
         document.getElementById('loadingState').style.display = 'none';
@@ -1034,6 +1077,7 @@ class GitHubPRTracker {
         document.getElementById('prList').style.display = 'none';
         document.getElementById('errorMessage').textContent = message;
         this.updateStatus('Error', 'error');
+        this.hideLoading(); // Hide loading on error
     }
 
     showSettingsModal() {

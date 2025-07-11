@@ -1,182 +1,91 @@
 # GitHub PR Approval Tracker
 
-A Chrome extension that helps you track GitHub pull requests that require your or your team's approval. Features an authentic GitHub dark theme with the official Invertocat logo, real-time caching, and desktop notifications.
+This Chrome extension helps you track GitHub Pull Requests that require your or your team's approval.
 
 ## Features
 
-- **Real-time PR Tracking**: Automatically fetches pull requests that require your approval
-- **GitHub Dark Theme**: Authentic GitHub dark theme with proper color scheme and contrast
-- **Official GitHub Invertocat Logo**: Uses the official GitHub Invertocat logo from GitHub's brand toolkit
-- **Smart Caching**: Caches results locally for faster loading and offline viewing
-- **Auto-refresh**: Configurable background refresh intervals (5 minutes to 1 hour)
-- **Desktop Notifications**: Get notified when new PRs require your attention
-- **Badge Counter**: Shows pending PR count on the extension icon
-- **Secure Settings**: Password-protected GitHub token storage
-- **Font Awesome Icons**: Professional iconography throughout the interface
+*   **Dashboard:** View a list of pull requests awaiting your review.
+*   **My PRs:** Quickly see all open pull requests you've authored.
+*   **Filtering:** Filter PRs by author, organization, repository, CI status, and approval status.
+*   **Sorting:** Sort PRs by various criteria like creation date, last updated, title, etc.
+*   **Detailed PR Info:** See lines changed, number of commits, and conversation interactions at a glance.
+*   **Auto-refresh:** Configurable auto-refresh interval for keeping PRs up-to-date.
 
-## Installation
+## How to Install (Unpacked Extension)
 
-### Method 1: Load Unpacked Extension (Developer Mode)
+To use this extension, you need to load it as an unpacked extension in Google Chrome.
 
-1. Open Chrome and navigate to `chrome://extensions/`
-2. Enable "Developer mode" in the top right corner
-3. Click "Load unpacked" button
-4. Select the `github-pr-extension` folder
-5. The extension will appear in your extensions list
+1.  **Download the repository:** If you haven't already, download or clone this GitHub repository to your local machine.
+2.  **Open Chrome Extensions:**
+    *   Open Google Chrome.
+    *   Type `chrome://extensions` in the address bar and press Enter.
+    *   Alternatively, click the three-dot menu (⋮) in the top-right corner, go to "More tools," and then select "Extensions."
+3.  **Enable Developer Mode:** In the top-right corner of the Extensions page, toggle on "Developer mode."
+4.  **Load Unpacked:** Click the "Load unpacked" button that appears.
+5.  **Select the extension directory:** Navigate to the directory where you downloaded/cloned this repository (`github-pr-extension`) and select it.
+6.  **Extension Loaded:** The "GitHub PR Approval Tracker" extension should now appear in your list of extensions.
 
-### Method 2: Install from ZIP
+## How to Use
 
-1. Download the extension ZIP file
-2. Extract it to a folder on your computer
-3. Follow Method 1 steps with the extracted folder
+1.  **Pin the Extension (Optional but Recommended):**
+    *   Click the puzzle piece icon (Extensions) next to your profile avatar in the Chrome toolbar.
+    *   Click the pin icon next to "GitHub PR Approval Tracker" to pin it to your toolbar for easy access.
 
-## Setup
+2.  **Open the Extension:** Click the "GitHub PR Approval Tracker" icon in your Chrome toolbar.
 
-### 1. Generate GitHub Personal Access Token
+3.  **Configure Settings (First Time Use):**
+    *   The first time you open the extension, or if your GitHub token is not configured, a "Settings" modal will appear.
+    *   **GitHub Personal Access Token:** Enter your GitHub Personal Access Token (PAT).
+        *   **Important:** Your PAT needs `repo` and `read:org` scopes to function correctly.
+        *   You can generate a new PAT at [GitHub Developer Settings](https://github.com/settings/tokens).
+    *   **Auto-refresh interval:** Select how often you want the extension to automatically refresh the PR list.
+    *   Click "Save Settings."
 
-1. Go to [GitHub Settings > Developer settings > Personal access tokens](https://github.com/settings/tokens)
-2. Click "Generate new token (classic)"
-3. Give it a descriptive name like "PR Approval Tracker"
-4. Select the following scopes:
-   - `repo` (Full control of private repositories)
-   - `read:org` (Read org and team membership)
-5. Click "Generate token"
-6. **Important**: Copy the token immediately as you won't be able to see it again
+4.  **Viewing Pull Requests:**
+    *   Once configured, the main view will display pull requests that require your review.
+    *   Click on any PR item to open it directly in GitHub.
 
-### 2. Configure the Extension
+5.  **My Open PRs:**
+    *   Click the <i class="fas fa-user"></i> icon in the header to view all open pull requests you have authored.
 
-1. Click the extension icon in your Chrome toolbar
-2. Click the settings (gear) icon in the top right
-3. Paste your GitHub token in the "GitHub Personal Access Token" field
-4. Choose your preferred auto-refresh interval (default: 10 minutes)
-5. Click "Save Settings"
+6.  **Refresh Data:**
+    *   Click the <i class="fas fa-sync-alt"></i> icon in the header to manually refresh the pull request data.
 
-## Usage
+7.  **Filtering Pull Requests:**
+    *   Click the <i class="fas fa-filter"></i> icon in the header to open the "Filter Pull Requests" modal.
+    *   You can filter by:
+        *   **Author:** Select specific authors.
+        *   **Organization:** Select specific organizations.
+        *   **Repository:** Select specific repositories.
+        *   **CI Status:** Filter by the status of CI checks (Passing, Failing, Running, No CI).
+        *   **Approval Status:** Filter by the review approval status (Approved, Changes Requested, Commented, Pending Review).
+    *   Use the "Select All" and "Deselect All" buttons for convenience.
+    *   Click "Apply Filters" to apply your selections.
+    *   Click "Clear Filters" to remove all active filters.
 
-### Main Interface
-
-- **PR List**: Shows all pull requests requiring your approval
-- **Refresh Button**: Manually refresh the PR list
-- **Settings Button**: Open configuration modal
-- **Status Indicator**: Shows connection status (green = ready, orange = loading, red = error)
-- **Badge Counter**: Extension icon shows number of pending PRs
-
-### PR Information
-
-Each PR card displays:
-- **Title**: Pull request title
-- **PR Number**: GitHub PR number
-- **Repository**: Repository name
-- **Author**: PR creator
-- **Time**: Last updated time
-- **Labels**: GitHub labels (if any)
-
-### Interactions
-
-- **Click PR**: Opens the PR in a new GitHub tab
-- **Auto-refresh**: Background updates based on your interval setting
-- **Notifications**: Desktop notifications for new PRs (if enabled)
-
-## Permissions
-
-The extension requires the following permissions:
-
-- **Storage**: Save settings and cache PR data
-- **Active Tab**: Open PR links in new tabs
-- **Notifications**: Show desktop notifications for new PRs
-- **Alarms**: Schedule background refresh
-- **GitHub API Access**: Fetch PR data from GitHub
-
-## Privacy & Security
-
-- **Local Storage**: All data is stored locally on your device
-- **Secure Token Storage**: GitHub tokens are stored securely using Chrome's sync storage
-- **No Data Collection**: The extension doesn't collect or transmit any personal data
-- **GitHub API Only**: Only communicates with GitHub's official API
-
-## Troubleshooting
-
-### Common Issues
-
-**Extension not loading PRs:**
-- Verify your GitHub token has the correct scopes (`repo`, `read:org`)
-- Check if the token has expired
-- Ensure you have internet connectivity
-
-**No notifications:**
-- Check Chrome notification permissions for the extension
-- Verify notifications are enabled in your system settings
-
-**Badge not updating:**
-- Try refreshing manually using the refresh button
-- Check the auto-refresh interval in settings
-
-**Settings not saving:**
-- Ensure the GitHub token is valid by testing it manually
-- Try disabling and re-enabling the extension
-
-### Debug Information
-
-To view debug information:
-1. Right-click the extension icon
-2. Select "Inspect popup" (for popup issues)
-3. Or go to `chrome://extensions/` and click "background page" (for background issues)
-4. Check the Console tab for error messages
+8.  **Sorting Pull Requests:**
+    *   Click the <i class="fas fa-sort"></i> icon in the header to open the "Sort Pull Requests" modal.
+    *   Choose a "Sort By" field (e.g., Last Updated, Created Date, Title, Repository, Author, Approval Status, CI Status).
+    *   Choose an "Order" (Ascending or Descending).
+    *   Click "Apply Sort."
 
 ## Development
 
 ### Project Structure
 
-```
-github-pr-extension/
-├── manifest.json          # Extension configuration
-├── popup.html             # Main popup interface
-├── css/
-│   └── popup.css          # Minimalist urban styling
-├── js/
-│   ├── popup.js           # Popup functionality
-│   └── background.js      # Background service worker
-├── icons/                 # Extension icons
-│   ├── icon16.png
-│   ├── icon32.png
-│   ├── icon48.png
-│   └── icon128.png
-├── test.html              # Development preview
-└── README.md              # This file
-```
+*   `manifest.json`: The extension's manifest file.
+*   `popup.html`: The main HTML file for the extension's popup.
+*   `css/popup.css`: Styles for the popup.
+*   `js/popup.js`: The main JavaScript logic for the popup, handling API calls, UI rendering, and user interactions.
+*   `js/background.js`: Background script for handling alarms and notifications (if implemented).
+*   `icons/`: Directory containing extension icons.
 
-### Technologies Used
+### Running Locally
 
-- **Manifest V3**: Latest Chrome extension format
-- **Vanilla JavaScript**: No external dependencies
-- **CSS Grid/Flexbox**: Modern responsive layout
-- **Font Awesome**: Professional iconography
-- **GitHub REST API**: PR data fetching
-- **Chrome Storage API**: Settings and cache management
-- **Chrome Alarms API**: Background refresh scheduling
-
-### Building from Source
-
-1. Clone or download the source code
-2. No build process required - it's vanilla JavaScript
-3. Load the extension folder directly in Chrome developer mode
+1.  Follow the "How to Install (Unpacked Extension)" steps above.
+2.  Make changes to the source code.
+3.  Go to `chrome://extensions`, find "GitHub PR Approval Tracker," and click the refresh icon (circular arrow) to reload the extension with your changes.
 
 ## Contributing
 
-Feel free to submit issues, feature requests, or pull requests to improve the extension.
-
-## License
-
-This project is open source and available under the MIT License.
-
-## Changelog
-
-### Version 1.0.0
-- Initial release
-- GitHub PR tracking with approval filtering
-- Minimalist urban design interface
-- Smart caching and background refresh
-- Desktop notifications
-- Secure settings management
-- Badge counter display
-
+Feel free to open issues or submit pull requests if you have suggestions or find bugs!
