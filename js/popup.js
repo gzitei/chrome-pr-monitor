@@ -55,6 +55,7 @@ class GitHubPRTracker {
 
     setupEventListeners() {
         // Header buttons
+        document.getElementById('myPrsBtn').addEventListener('click', () => this.loadMyPullRequests());
         document.getElementById('refreshBtn').addEventListener('click', () => this.refreshPullRequests());
         document.getElementById('settingsBtn').addEventListener('click', () => this.showSettingsModal());
         document.getElementById('filterBtn').addEventListener('click', () => this.showFilterModal());
@@ -491,6 +492,88 @@ class GitHubPRTracker {
         } catch (error) {
             console.error('Error loading pull requests:', error);
             this.showError('Failed to load pull requests. Please check your connection and token.');
+        }
+    }
+
+    async loadMyPullRequests() {
+        if (!this.apiToken) {
+            this.showError('GitHub token not configured');
+            return;
+        }
+        
+        try {
+            this.showLoading();
+            this.updateStatus('Loading your pull requests...', 'loading');
+            
+            // Get user info if not cached
+            if (!this.cache.userInfo) {
+                const userResponse = await this.makeGitHubRequest('/user');
+                this.cache.userInfo = userResponse;
+            }
+
+            const searchQuery = `type:pr state:open author:${this.cache.userInfo.login}`;
+            const searchResponse = await this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`);
+            
+            // Get detailed PR information
+            const prs = await Promise.all(
+                searchResponse.items.map(async (item) => {
+                    const repoFullName = item.repository_url.split('/').slice(-2).join('/');
+                    
+                    // Get PR details
+                    const prResponse = await this.makeGitHubRequest(`/repos/${repoFullName}/pulls/${item.number}`);
+                    
+                    // Get reviews for this PR
+                    const reviewsResponse = await this.makeGitHubRequest(`/repos/${repoFullName}/pulls/${item.number}/reviews`);
+                    
+                    // Get check runs (pipeline status)
+                    let checkRuns = [];
+                    try {
+                        // We need to get the commit SHA to fetch check runs
+                        const checksResponse = await this.makeGitHubRequest(
+                            `/repos/${repoFullName}/commits/${prResponse.head.sha}/check-runs`,
+                            { 'Accept': 'application/vnd.github.v3+json' }
+                        );
+                        checkRuns = checksResponse.check_runs || [];
+                    } catch (error) {
+                        console.error('Error fetching check runs:', error);
+                        checkRuns = [];
+                    }
+                    
+                    // Calculate approval status
+                    const approvalStatus = this.calculateApprovalStatus(reviewsResponse);
+                    
+                    // Calculate pipeline status
+                    const pipelineStatus = this.calculatePipelineStatus(checkRuns);
+                    
+                    return {
+                        ...prResponse,
+                        repository: {
+                            name: repoFullName.split('/')[1],
+                            full_name: repoFullName
+                        },
+                        reviews: reviewsResponse,
+                        approvalStatus,
+                        checkRuns,
+                        pipelineStatus
+                    };
+                })
+            );
+            
+            this.cache.prs = prs;
+            this.cache.lastUpdated = new Date();
+            
+            // Save to storage
+            await chrome.storage.local.set({
+                cachedPRs: this.cache.prs,
+                lastUpdated: this.cache.lastUpdated.toISOString()
+            });
+            
+            this.renderPullRequests();
+            this.updateStatus('Ready', 'success');
+            
+        } catch (error) {
+            console.error('Error loading your pull requests:', error);
+            this.showError('Failed to load your pull requests. Please check your connection and token.');
         }
     }
     
