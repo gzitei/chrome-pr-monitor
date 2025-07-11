@@ -1280,6 +1280,7 @@ class GitHubPRTracker {
         // Set selected values for other dropdowns
         this.setCheckboxValues('ciStatusOptions', this.filters.ciStatus);
         this.setCheckboxValues('approvalOptions', this.filters.approval);
+        this.setCheckboxValues('draftOptions', this.filters.draft);
 
         // Update dropdown labels
         this.updateDropdownLabels();
@@ -1335,7 +1336,8 @@ class GitHubPRTracker {
             {id: 'organization', filterKey: 'organization'},
             {id: 'repo', filterKey: 'repository'},
             {id: 'ciStatus', filterKey: 'ciStatus'},
-            {id: 'approval', filterKey: 'approval'}
+            {id: 'approval', filterKey: 'approval'},
+            {id: 'draft', filterKey: 'draft'}
         ];
         
         dropdownMap.forEach(({id, filterKey}) => {
@@ -1364,11 +1366,12 @@ class GitHubPRTracker {
             repository: [],
             ciStatus: [],
             approval: [],
+            draft: [],
             approvalCount: { operator: 'equals', value: 0 }
         };
         
         // Reset all checkboxes in dropdowns
-        const optionContainers = ['authorOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions'];
+        const optionContainers = ['authorOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
         optionContainers.forEach(id => {
             const container = document.getElementById(id);
             const checkboxes = container.querySelectorAll('input[type="checkbox"]');
@@ -1376,10 +1379,6 @@ class GitHubPRTracker {
                 checkbox.checked = false;
             });
         });
-        
-        // Reset approval count filter UI
-        document.getElementById('approvalCountOperator').value = 'equals';
-        document.getElementById('approvalCountValue').value = 0;
         
         // Reset approval count filter UI
         document.getElementById('approvalCountOperator').value = 'equals';
@@ -1486,9 +1485,10 @@ class GitHubPRTracker {
             const label = document.querySelector(`#${filterId}Dropdown .dropdown-label`);
             
             if (selected.length === 0) {
-                label.textContent = `Select ${filterId === 'ciStatus' ? 'CI Statuses' : 
-                                    filterId === 'repo' ? 'Repositories' : 
-                                    filterId === 'author' ? 'Authors' : 
+                label.textContent = `Select ${filterId === 'ciStatus' ? 'CI Statuses' :
+                                    filterId === 'repo' ? 'Repositories' :
+                                    filterId === 'author' ? 'Authors' :
+                                    filterId === 'draft' ? 'Draft Status' :
                                     'Approval Statuses'}`;
             } else if (selected.length === 1) {
                 label.textContent = selected[0];
