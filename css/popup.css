@@ -490,6 +490,7 @@ body {
 .input-group {
   position: relative;
   display: flex;
+  gap: 16px;
 }
 
 .form-group input,
