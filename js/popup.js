@@ -512,7 +512,6 @@ class GitHubPRTracker {
         }
         
         try {
-            this.showLoading();
             this.updateStatus('Loading your pull requests...', 'loading');
             
             // Get user info if not cached
