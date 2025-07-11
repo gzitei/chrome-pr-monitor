@@ -15,7 +15,8 @@ class GitHubPRTracker {
             organization: [],
             repository: [],
             ciStatus: [],
-            approval: []
+            approval: [],
+            approvalCount: { operator: 'equals', value: 0 }
         };
         this.sort = {
             by: 'created_at',
@@ -73,6 +74,14 @@ class GitHubPRTracker {
         document.getElementById('closeFilterBtn').addEventListener('click', () => this.hideFilterModal());
         document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
         document.getElementById('applyFilterBtn').addEventListener('click', () => this.applyFilters());
+
+        // Approval count filter event listeners
+        document.getElementById('approvalCountOperator').addEventListener('change', () => this.updateFilterPreview());
+        document.getElementById('approvalCountValue').addEventListener('input', () => this.updateFilterPreview());
+
+        // Approval count filter event listeners
+        document.getElementById('approvalCountOperator').addEventListener('change', () => this.updateFilterPreview());
+        document.getElementById('approvalCountValue').addEventListener('input', () => this.updateFilterPreview());
         
         // Sort modal
         document.getElementById('closeSortBtn').addEventListener('click', () => this.hideSortModal());
@@ -292,10 +301,15 @@ class GitHubPRTracker {
 
     async loadFilters() {
         try {
-            const result = await chrome.storage.sync.get(['filters']);
+            const result = await chrome.storage.sync.get(['filters', 'approvalCountFilter']);
             if (result.filters) {
-                // Merge loaded filters with defaults to prevent errors if new filters are added
                 this.filters = { ...this.filters, ...result.filters };
+            }
+            if (result.approvalCountFilter) {
+                this.filters.approvalCount = result.approvalCountFilter;
+            }
+            if (result.approvalCountFilter) {
+                this.filters.approvalCount = result.approvalCountFilter;
             }
         } catch (error) {
             console.error('Error loading filters:', error);
@@ -1211,6 +1225,11 @@ class GitHubPRTracker {
 
         // Populate filter dropdowns first
         this.populateFilterOptions();
+
+        // Set initial values for approval count filter
+        document.getElementById('approvalCountOperator').value = this.filters.approvalCount.operator;
+        document.getElementById('approvalCountValue').value = this.filters.approvalCount.value;
+
         document.getElementById('filterModal').style.display = 'flex';
         
         // Close any open dropdowns
@@ -1339,7 +1358,8 @@ class GitHubPRTracker {
             organization: [],
             repository: [],
             ciStatus: [],
-            approval: []
+            approval: [],
+            approvalCount: { operator: 'equals', value: 0 }
         };
         
         // Reset all checkboxes in dropdowns
@@ -1351,6 +1371,14 @@ class GitHubPRTracker {
                 checkbox.checked = false;
             });
         });
+        
+        // Reset approval count filter UI
+        document.getElementById('approvalCountOperator').value = 'equals';
+        document.getElementById('approvalCountValue').value = 0;
+        
+        // Reset approval count filter UI
+        document.getElementById('approvalCountOperator').value = 'equals';
+        document.getElementById('approvalCountValue').value = 0;
         
         // Update dropdown labels
         this.updateDropdownLabels();
@@ -1370,13 +1398,16 @@ class GitHubPRTracker {
         const tempRepoValues = this.getCheckedValues('repoOptions');
         const tempCiValues = this.getCheckedValues('ciStatusOptions');
         const tempApprovalValues = this.getCheckedValues('approvalOptions');
+        const tempApprovalCountOperator = document.getElementById('approvalCountOperator').value;
+        const tempApprovalCountValue = parseInt(document.getElementById('approvalCountValue').value);
         
         const tempFilters = {
             author: tempAuthorValues,
             organization: tempOrganizationValues,
             repository: tempRepoValues,
             ciStatus: tempCiValues,
-            approval: tempApprovalValues
+            approval: tempApprovalValues,
+            approvalCount: { operator: tempApprovalCountOperator, value: tempApprovalCountValue }
         };
         
         // Count how many PRs would match these filters
@@ -1406,6 +1437,19 @@ class GitHubPRTracker {
                 
                 // Filter by approval status
                 if (tempFilters.approval.length > 0 && !tempFilters.approval.includes(pr.approvalStatus?.status)) {
+                    return false;
+                }
+
+                // Filter by approval count
+                const approvalCount = pr.approvalStatus?.approvals || 0;
+                const operator = tempFilters.approvalCount.operator;
+                const value = tempFilters.approvalCount.value;
+
+                if (operator === 'equals' && approvalCount !== value) {
+                    return false;
+                } else if (operator === 'greaterThan' && approvalCount <= value) {
+                    return false;
+                } else if (operator === 'lessThan' && approvalCount >= value) {
                     return false;
                 }
                 
@@ -1467,6 +1511,8 @@ class GitHubPRTracker {
         this.filters.repository = this.getCheckedValues('repoOptions');
         this.filters.ciStatus = this.getCheckedValues('ciStatusOptions');
         this.filters.approval = this.getCheckedValues('approvalOptions');
+        this.filters.approvalCount.operator = document.getElementById('approvalCountOperator').value;
+        this.filters.approvalCount.value = parseInt(document.getElementById('approvalCountValue').value);
         
         // Save filters to storage
         try {
