@@ -385,6 +385,26 @@
         </div>
     </div>
 
+    <!-- My PRs Modal -->
+    <div class="modal-overlay" id="myPrsModal" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>My Open PRs</h2>
+                <button class="btn-icon close-btn" id="closeMyPrsBtn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-content">
+                <div class="pr-list" id="myPrsList">
+                    <!-- My PR items will be dynamically inserted here -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="closeMyPrsFooterBtn">Close</button>
+            </div>
+        </div>
+    </div>
+
     <script src="js/popup.js"></script>
 </body>
 </html>

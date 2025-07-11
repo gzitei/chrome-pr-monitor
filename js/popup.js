@@ -109,6 +109,15 @@ class GitHubPRTracker {
                 this.hideSortModal();
             }
         });
+
+        // My PRs modal
+        document.getElementById('closeMyPrsBtn').addEventListener('click', () => this.hideMyPrsModal());
+        document.getElementById('closeMyPrsFooterBtn').addEventListener('click', () => this.hideMyPrsModal());
+        document.getElementById('myPrsModal').addEventListener('click', (e) => {
+            if (e.target.id === 'myPrsModal') {
+                this.hideMyPrsModal();
+            }
+        });
         
         // Setup search functionality for author and repository dropdowns
         this.setupDropdownSearch();
@@ -559,22 +568,22 @@ class GitHubPRTracker {
                 })
             );
             
-            this.cache.prs = prs;
-            this.cache.lastUpdated = new Date();
-            
-            // Save to storage
-            await chrome.storage.local.set({
-                cachedPRs: this.cache.prs,
-                lastUpdated: this.cache.lastUpdated.toISOString()
-            });
-            
-            this.renderPullRequests();
+            this.renderMyPullRequests(prs);
+            this.showMyPrsModal();
             this.updateStatus('Ready', 'success');
             
         } catch (error) {
             console.error('Error loading your pull requests:', error);
             this.showError('Failed to load your pull requests. Please check your connection and token.');
         }
+    }
+
+    showMyPrsModal() {
+        document.getElementById('myPrsModal').style.display = 'flex';
+    }
+
+    hideMyPrsModal() {
+        document.getElementById('myPrsModal').style.display = 'none';
     }
     
     calculateApprovalStatus(reviews) {
@@ -779,6 +788,23 @@ class GitHubPRTracker {
         if (this.cache.lastUpdated) {
             document.getElementById('lastUpdated').textContent = 
                 `Updated ${this.formatRelativeTime(this.cache.lastUpdated)}`;
+        }
+    }
+
+    renderMyPullRequests(prs) {
+        const prList = document.getElementById('myPrsList');
+        
+        if (prs.length === 0) {
+            prList.innerHTML = '<div class="empty-state"><h3>No open PRs</h3><p>You have no open pull requests.</p></div>';
+        } else {
+            prList.innerHTML = prs.map(pr => this.createPRElement(pr)).join('');
+            
+            // Add click handlers
+            prList.querySelectorAll('.pr-item').forEach((item, index) => {
+                item.addEventListener('click', () => {
+                    chrome.tabs.create({ url: prs[index].html_url });
+                });
+            });
         }
     }
 
