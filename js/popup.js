@@ -868,7 +868,7 @@ class GitHubPRTracker {
                         ${this.formatRelativeTime(new Date(pr.created_at))}
                     </span>
                 </div>
-                <div class="pr-status-row">
+                <div class="pr-badges-row">
                     ${approvalStatus}
                     ${pipelineStatus}
                     <span class="status-badge approval-counter" title="${pr.approvalStatus.approvals} approvals">
@@ -879,6 +879,8 @@ class GitHubPRTracker {
                         <i class="fas fa-history"></i>
                         ${this.formatRelativeTime(new Date(pr.updated_at))} since last commit
                     </span>
+                </div>
+                <div class="pr-stats-row">
                     <span class="stat-item" title="Lines changed">
                         <i class="fas fa-exchange-alt"></i>
                         ${pr.additions + pr.deletions}
