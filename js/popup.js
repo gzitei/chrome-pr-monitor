@@ -17,7 +17,7 @@ class GitHubPRTracker {
             ciStatus: [],
             approval: [],
             draft: [],
-            approvalCount: { operator: 'equals', value: 0 }
+            approvalCount: { operator: 'none', value: 0 }
         };
         this.sort = {
             by: 'created_at',
@@ -1372,7 +1372,7 @@ class GitHubPRTracker {
             ciStatus: [],
             approval: [],
             draft: [],
-            approvalCount: { operator: 'equals', value: 0 }
+            approvalCount: { operator: 'none', value: 0 }
         };
         
         // Reset all checkboxes in dropdowns
@@ -1456,7 +1456,9 @@ class GitHubPRTracker {
                 const operator = tempFilters.approvalCount.operator;
                 const value = tempFilters.approvalCount.value;
 
-                if (operator === 'equals' && approvalCount !== value) {
+                if (operator === 'none') {
+                    // No filter applied for approval count
+                } else if (operator === 'equals' && approvalCount !== value) {
                     return false;
                 } else if (operator === 'greaterThan' && approvalCount <= value) {
                     return false;
@@ -1596,7 +1598,9 @@ class GitHubPRTracker {
             const operator = this.filters.approvalCount.operator;
             const value = this.filters.approvalCount.value;
 
-            if (operator === 'equals' && approvalCount !== value) {
+            if (operator === 'none') {
+                // No filter applied for approval count
+            } else if (operator === 'equals' && approvalCount !== value) {
                 return false;
             } else if (operator === 'greaterThan' && approvalCount <= value) {
                 return false;
