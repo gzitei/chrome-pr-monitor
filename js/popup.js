@@ -149,9 +149,9 @@ class GitHubPRTracker {
         const operator = document.getElementById('approvalCountOperator').value;
         const valueInput = document.getElementById('approvalCountValue');
         if (operator === 'none') {
-            valueInput.style.display = 'none';
+            valueInput.style.visibility = 'hidden';
         } else {
-            valueInput.style.display = 'block';
+            valueInput.style.visibility = 'visible';
         }
     }
     
