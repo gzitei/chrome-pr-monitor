@@ -78,14 +78,13 @@ class GitHubPRTracker {
 
         // Approval count filter event listeners
         document.getElementById('approvalCountOperator').addEventListener('change', () => {
-            this.toggleApprovalCountValueVisibility();
-            this.updateFilterPreview();
-        });
-        document.getElementById('approvalCountValue').addEventListener('input', () => this.updateFilterPreview());
-
-        // Approval count filter event listeners
-        document.getElementById('approvalCountOperator').addEventListener('change', () => {
-            this.toggleApprovalCountValueVisibility();
+            const approvalCountOperator = document.getElementById('approvalCountOperator');
+            const approvalCountValue = document.getElementById('approvalCountValue');
+            if (approvalCountOperator.value === 'none') {
+              approvalCountValue.style.visibility = 'hidden';
+            } else {
+              approvalCountValue.style.visibility = 'visible';
+            }
             this.updateFilterPreview();
         });
         document.getElementById('approvalCountValue').addEventListener('input', () => this.updateFilterPreview());
@@ -143,16 +142,6 @@ class GitHubPRTracker {
 
         // Setup sort dropdowns
         this.setupSortDropdowns();
-    }
-
-    toggleApprovalCountValueVisibility() {
-        const operator = document.getElementById('approvalCountOperator').value;
-        const valueInput = document.getElementById('approvalCountValue');
-        if (operator === 'none') {
-            valueInput.style.visibility = 'hidden';
-        } else {
-            valueInput.style.visibility = 'visible';
-        }
     }
     
     setupCustomDropdowns() {
@@ -318,15 +307,9 @@ class GitHubPRTracker {
 
     async loadFilters() {
         try {
-            const result = await chrome.storage.sync.get(['filters', 'approvalCountFilter']);
+            const result = await chrome.storage.sync.get(['filters']);
             if (result.filters) {
                 this.filters = { ...this.filters, ...result.filters };
-            }
-            if (result.approvalCountFilter) {
-                this.filters.approvalCount = result.approvalCountFilter;
-            }
-            if (result.draftFilter) {
-                this.filters.draft = result.draftFilter;
             }
         } catch (error) {
             console.error('Error loading filters:', error);
@@ -1250,6 +1233,10 @@ class GitHubPRTracker {
         // Set initial values for approval count filter
         document.getElementById('approvalCountOperator').value = this.filters.approvalCount.operator;
         document.getElementById('approvalCountValue').value = this.filters.approvalCount.value;
+        
+        const approvalCountOperator = document.getElementById('approvalCountOperator');
+        const approvalCountValue = document.getElementById('approvalCountValue');
+        approvalCountValue.style.visibility = approvalCountOperator.value === 'none' ? 'hidden' : 'visible';
 
         document.getElementById('filterModal').style.display = 'flex';
         
@@ -1262,7 +1249,6 @@ class GitHubPRTracker {
         
         // Update filter preview
         this.updateFilterPreview();
-        this.toggleApprovalCountValueVisibility();
     }
     
     hideFilterModal() {
@@ -1403,8 +1389,9 @@ class GitHubPRTracker {
         });
         
         // Reset approval count filter UI
-        document.getElementById('approvalCountOperator').value = 'equals';
+        document.getElementById('approvalCountOperator').value = 'none';
         document.getElementById('approvalCountValue').value = 0;
+        document.getElementById('approvalCountValue').style.visibility = 'hidden';
         
         // Update dropdown labels
         this.updateDropdownLabels();
