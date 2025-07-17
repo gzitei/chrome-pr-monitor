@@ -627,7 +627,7 @@ class GitHubPRTracker {
     calculateApprovalStatus(reviews) {
         if (!reviews || reviews.length === 0) {
             return {
-                status: 'pending',
+                status: 'none',
                 approvals: 0,
                 changes_requested: 0,
                 commenters: 0
@@ -945,6 +945,11 @@ class GitHubPRTracker {
                 icon = 'fa-comment';
                 statusClass = 'approval-commented';
                 text = `Commented (${approvalStatus.commenters})`;
+                break;
+            case 'none':
+                icon = 'fa-circle';
+                statusClass = 'approval-none';
+                text = 'None';
                 break;
             default:
                 icon = 'fa-code-review';
@@ -1447,7 +1452,7 @@ class GitHubPRTracker {
                 }
                 
                 // Filter by approval status
-                if (tempFilters.approval.length > 0 && !tempFilters.approval.includes(pr.approvalStatus?.status)) {
+                if (tempFilters.approval.length > 0 && !tempFilters.approval.includes(pr.approvalStatus?.status || 'none')) {
                     return false;
                 }
 
@@ -1579,7 +1584,7 @@ class GitHubPRTracker {
             }
             
             // Filter by approval status - if any approval statuses are selected, PR approval must be in the list
-            if (this.filters.approval.length > 0 && !this.filters.approval.includes(pr.approvalStatus?.status)) {
+            if (this.filters.approval.length > 0 && !this.filters.approval.includes(pr.approvalStatus?.status || 'none')) {
                 return false;
             }
 
