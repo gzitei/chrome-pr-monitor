@@ -76,17 +76,7 @@ class GitHubPRTracker {
         document.getElementById('clearFilterBtn').addEventListener('click', () => this.clearFilters());
         document.getElementById('applyFilterBtn').addEventListener('click', () => this.applyFilters());
 
-        // Approval count filter event listeners
-        document.getElementById('approvalCountOperator').addEventListener('change', () => {
-            const approvalCountOperator = document.getElementById('approvalCountOperator');
-            const approvalCountValue = document.getElementById('approvalCountValue');
-            if (approvalCountOperator.value === 'none') {
-              approvalCountValue.style.visibility = 'hidden';
-            } else {
-              approvalCountValue.style.visibility = 'visible';
-            }
-            this.updateFilterPreview();
-        });
+        
         document.getElementById('approvalCountValue').addEventListener('input', () => this.updateFilterPreview());
         
         // Sort modal
@@ -142,6 +132,8 @@ class GitHubPRTracker {
 
         // Setup sort dropdowns
         this.setupSortDropdowns();
+        this.setupApprovalCountDropdown();
+        this.setupApprovalCountDropdown();
     }
     
     setupCustomDropdowns() {
@@ -281,6 +273,50 @@ class GitHubPRTracker {
         });
 
         // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target)) {
+                menu.classList.remove('show');
+                toggle.classList.remove('active');
+            }
+        });
+    }
+
+    setupApprovalCountDropdown() {
+        const dropdown = document.getElementById('approvalCountOperator');
+        const toggle = dropdown.querySelector('.dropdown-toggle');
+        const menu = dropdown.querySelector('.dropdown-menu');
+        const options = dropdown.querySelectorAll('.dropdown-option');
+        const label = dropdown.querySelector('.dropdown-label');
+
+        toggle.addEventListener('click', () => {
+            menu.classList.toggle('show');
+            toggle.classList.toggle('active');
+        });
+
+        options.forEach(option => {
+            option.addEventListener('click', () => {
+                const selectedValue = option.getAttribute('data-value');
+                const selectedText = option.textContent;
+
+                label.textContent = selectedText;
+                label.setAttribute('data-value', selectedValue);
+
+                options.forEach(opt => opt.classList.remove('selected'));
+                option.classList.add('selected');
+
+                menu.classList.remove('show');
+                toggle.classList.remove('active');
+
+                const approvalCountValue = document.getElementById('approvalCountValue');
+                if (selectedValue === 'none') {
+                    approvalCountValue.style.visibility = 'hidden';
+                } else {
+                    approvalCountValue.style.visibility = 'visible';
+                }
+                this.updateFilterPreview();
+            });
+        });
+
         document.addEventListener('click', (e) => {
             if (!dropdown.contains(e.target)) {
                 menu.classList.remove('show');
@@ -1106,13 +1142,17 @@ class GitHubPRTracker {
 
     showSortModal() {
         // Set current sort values in the modal
-        this.setSortDropdownValue('sortBy', this.sort.by);
-        this.setSortDropdownValue('sortOrder', this.sort.order);
+        this.setDropdownValue('sortByDropdown', this.sort.by);
+        this.setDropdownValue('sortOrderDropdown', this.sort.order);
         document.getElementById('sortModal').style.display = 'flex';
     }
 
-    setSortDropdownValue(id, value) {
-        const dropdown = document.getElementById(`${id}Dropdown`);
+    hideSortModal() {
+        document.getElementById('sortModal').style.display = 'none';
+    }
+
+    setDropdownValue(id, value) {
+        const dropdown = document.getElementById(id);
         const label = dropdown.querySelector('.dropdown-label');
         const options = dropdown.querySelectorAll('.dropdown-option');
 
@@ -1130,10 +1170,6 @@ class GitHubPRTracker {
             label.removeAttribute('data-value');
             options.forEach(opt => opt.classList.remove('selected'));
         }
-    }
-
-    hideSortModal() {
-        document.getElementById('sortModal').style.display = 'none';
     }
 
     applySort() {
@@ -1231,7 +1267,7 @@ class GitHubPRTracker {
         this.populateFilterOptions();
 
         // Set initial values for approval count filter
-        document.getElementById('approvalCountOperator').value = this.filters.approvalCount.operator;
+        this.setDropdownValue('approvalCountOperator', this.filters.approvalCount.operator);
         document.getElementById('approvalCountValue').value = this.filters.approvalCount.value;
         
         const approvalCountOperator = document.getElementById('approvalCountOperator');
@@ -1241,7 +1277,7 @@ class GitHubPRTracker {
         document.getElementById('filterModal').style.display = 'flex';
         
         // Close any open dropdowns
-        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval', 'draft', 'approvalCountOperator'];
         dropdowns.forEach(id => {
             document.querySelector(`#${id}Dropdown .dropdown-menu`).classList.remove('show');
             document.querySelector(`#${id}Dropdown .dropdown-toggle`).classList.remove('active');
@@ -1389,7 +1425,7 @@ class GitHubPRTracker {
         });
         
         // Reset approval count filter UI
-        document.getElementById('approvalCountOperator').value = 'none';
+        this.setDropdownValue('approvalCountOperator', 'none');
         document.getElementById('approvalCountValue').value = 0;
         document.getElementById('approvalCountValue').style.visibility = 'hidden';
         
@@ -1411,7 +1447,7 @@ class GitHubPRTracker {
         const tempRepoValues = this.getCheckedValues('repoOptions');
         const tempCiValues = this.getCheckedValues('ciStatusOptions');
         const tempApprovalValues = this.getCheckedValues('approvalOptions');
-        const tempApprovalCountOperator = document.getElementById('approvalCountOperator').value;
+        const tempApprovalCountOperator = document.querySelector('#approvalCountOperator .dropdown-label').getAttribute('data-value');
         const tempApprovalCountValue = parseInt(document.getElementById('approvalCountValue').value);
         const tempDraftValues = this.getCheckedValues('draftOptions');
         
@@ -1534,7 +1570,7 @@ class GitHubPRTracker {
         this.filters.repository = this.getCheckedValues('repoOptions');
         this.filters.ciStatus = this.getCheckedValues('ciStatusOptions');
         this.filters.approval = this.getCheckedValues('approvalOptions');
-        this.filters.approvalCount.operator = document.getElementById('approvalCountOperator').value;
+        this.filters.approvalCount.operator = document.querySelector('#approvalCountOperator .dropdown-label').getAttribute('data-value');
         this.filters.approvalCount.value = parseInt(document.getElementById('approvalCountValue').value);
         this.filters.draft = this.getCheckedValues('draftOptions');
         
