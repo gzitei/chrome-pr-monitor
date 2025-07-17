@@ -104,8 +104,8 @@ class BackgroundService {
             // Get user info
             const userResponse = await this.makeGitHubRequest('/user', settings.githubToken);
             
-            // Search for PRs that need review
-            const searchQuery = `type:pr state:open review-requested:${userResponse.login} -approved-by:${userResponse.login}`;
+            // Search for PRs that involve the user and are not approved by them
+            const searchQuery = `type:pr state:open involves:${userResponse.login} -approved-by:${userResponse.login}`;
             const searchResponse = await this.makeGitHubRequest(
                 `/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`,
                 settings.githubToken

@@ -501,10 +501,6 @@ body {
   gap: 16px;
 }
 
-.input-group.approval-count-filter {
-  flex-direction:column;
-}
-
 .form-group input,
 .form-group select {
   background: rgba(33, 38, 45, 0.8);
