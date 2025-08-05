@@ -42,15 +42,22 @@ class GitHubPRTracker {
         this.updateUI();
         
         if (this.apiToken) {
-            // Show cached data first, then refresh if needed
+            // Always show cached data first if available
             if (this.cache.prs.length > 0) {
                 this.renderPullRequests();
+                this.hideLoading();
+                this.updateStatus('Showing cached data', 'success');
             }
             
-            // Check if we need to refresh or if cache is empty
+            // Check if we need to refresh in background
             const shouldRefresh = this.shouldRefreshData();
             if (shouldRefresh || this.cache.prs.length === 0) {
-                await this.loadPullRequests();
+                // If no cached data, show loading; otherwise fetch in background
+                if (this.cache.prs.length === 0) {
+                    await this.loadPullRequests();
+                } else {
+                    this.refreshDataInBackground();
+                }
             }
         } else {
             this.hideLoading(); // Hide loading if settings modal is shown
@@ -329,16 +336,34 @@ class GitHubPRTracker {
 
     async loadCachedData() {
         try {
-            const result = await chrome.storage.local.get(['cachedPRs', 'lastUpdated', 'userInfo', 'cachedTeamMembers', 'teamMembersLastUpdated']);
-            this.cache.prs = result.cachedPRs || [];
+            const result = await chrome.storage.local.get([
+                'cachedPRs', 
+                'lastUpdated', 
+                'userInfo', 
+                'cachedTeamMembers', 
+                'teamMembersLastUpdated',
+                'cachedOrganizations',
+                'organizationsLastUpdated'
+            ]);
+            
+            // Validate and load cached data with proper error handling
+            this.cache.prs = Array.isArray(result.cachedPRs) ? result.cachedPRs : [];
             this.cache.lastUpdated = result.lastUpdated ? new Date(result.lastUpdated) : null;
             this.cache.userInfo = result.userInfo || null;
-            this.teamMembers = result.cachedTeamMembers || [];
+            this.teamMembers = Array.isArray(result.cachedTeamMembers) ? result.cachedTeamMembers : [];
             this.teamMembersLastUpdated = result.teamMembersLastUpdated ? new Date(result.teamMembersLastUpdated) : null;
-            this.organizations = result.cachedOrganizations || [];
+            this.organizations = Array.isArray(result.cachedOrganizations) ? result.cachedOrganizations : [];
             this.organizationsLastUpdated = result.organizationsLastUpdated ? new Date(result.organizationsLastUpdated) : null;
         } catch (error) {
             console.error('Error loading cached data:', error);
+            // Reset to defaults on cache load failure
+            this.cache.prs = [];
+            this.cache.lastUpdated = null;
+            this.cache.userInfo = null;
+            this.teamMembers = [];
+            this.teamMembersLastUpdated = null;
+            this.organizations = [];
+            this.organizationsLastUpdated = null;
         }
     }
 
@@ -348,6 +373,24 @@ class GitHubPRTracker {
         const now = new Date();
         const diffMinutes = (now - this.cache.lastUpdated) / (1000 * 60);
         return diffMinutes >= this.refreshInterval;
+    }
+
+    shouldRefreshTeamMembers() {
+        if (!this.teamMembersLastUpdated) return true;
+        
+        const now = new Date();
+        const diffMinutes = (now - this.teamMembersLastUpdated) / (1000 * 60);
+        // Refresh team members less frequently (every 6 intervals)
+        return diffMinutes >= (this.refreshInterval * 6);
+    }
+
+    shouldRefreshOrganizations() {
+        if (!this.organizationsLastUpdated) return true;
+        
+        const now = new Date();
+        const diffMinutes = (now - this.organizationsLastUpdated) / (1000 * 60);
+        // Refresh organizations less frequently (every 6 intervals)
+        return diffMinutes >= (this.refreshInterval * 6);
     }
 
     async saveSettings(event) {
@@ -402,6 +445,140 @@ class GitHubPRTracker {
         }
     }
 
+    async refreshDataInBackground() {
+        try {
+            // Show subtle loading indicator for background refresh
+            this.showBackgroundRefreshIndicator();
+            
+            // Get user info if not cached
+            if (!this.cache.userInfo) {
+                const userResponse = await this.makeGitHubRequest('/user');
+                this.cache.userInfo = userResponse;
+            }
+
+            // Fetch team members and organizations in background if needed
+            if (this.shouldRefreshTeamMembers()) {
+                await this.loadTeamMembers();
+            }
+            if (this.shouldRefreshOrganizations()) {
+                await this.loadOrganizations();
+            }
+
+            // Fetch fresh PR data
+            await this.fetchPullRequestsData();
+            
+            // Update UI with fresh data
+            this.renderPullRequests();
+            this.hideBackgroundRefreshIndicator();
+            this.updateStatus('Data refreshed', 'success');
+            
+        } catch (error) {
+            console.error('Background refresh failed:', error);
+            this.hideBackgroundRefreshIndicator();
+            this.updateStatus('Refresh failed', 'error');
+        }
+    }
+
+    async fetchPullRequestsData() {
+        // Get user info if not cached
+        if (!this.cache.userInfo) {
+            const userResponse = await this.makeGitHubRequest('/user');
+            this.cache.userInfo = userResponse;
+        }
+
+        // If the user is not part of any organization, there are no PRs to show
+        if (this.organizations.length === 0) {
+            this.cache.prs = [];
+            return;
+        }
+
+        const orgQuery = (this.filters.organization && this.filters.organization.length > 0
+            ? this.filters.organization
+            : this.organizations
+        ).map(org => `org:${org}`).join(' ');
+        
+        // Search for PRs
+        let searchPromises = [];
+        const commonQueryPart = `type:pr state:open archived:false -reviewed-by:${this.cache.userInfo.login} ${orgQuery}`;
+
+        if (this.filters.author && this.filters.author.length > 0) {
+            this.filters.author.forEach(author => {
+                const searchQuery = `author:${author} ${commonQueryPart}`;
+                searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
+            });
+        } else {
+            const searchQuery = `review-requested:${this.cache.userInfo.login} ${commonQueryPart}`;
+            searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
+        }
+
+        const searchResponses = await Promise.all(searchPromises);
+        
+        const allItems = searchResponses.flatMap(response => response.items);
+        
+        // Remove duplicates by ID
+        const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
+        
+        const searchResponse = { items: uniqueItems };
+        
+        // Get detailed PR information
+        const prs = await Promise.all(
+            searchResponse.items.map(async (item) => {
+                const repoFullName = item.repository_url.split('/').slice(-2).join('/');
+                
+                // Get PR details
+                const prResponse = await this.makeGitHubRequest(`/repos/${repoFullName}/pulls/${item.number}`);
+                
+                // Get reviews for this PR
+                const reviewsResponse = await this.makeGitHubRequest(`/repos/${repoFullName}/pulls/${item.number}/reviews`);
+                
+                // Get check runs (pipeline status)
+                let checkRuns = [];
+                try {
+                    // We need to get the commit SHA to fetch check runs
+                    const checksResponse = await this.makeGitHubRequest(
+                        `/repos/${repoFullName}/commits/${prResponse.head.sha}/check-runs`,
+                        { 'Accept': 'application/vnd.github.v3+json' }
+                    );
+                    checkRuns = checksResponse.check_runs || [];
+                } catch (error) {
+                    console.error('Error fetching check runs:', error);
+                    checkRuns = [];
+                }
+                
+                // Calculate approval status
+                const approvalStatus = this.calculateApprovalStatus(reviewsResponse);
+                
+                // Calculate pipeline status
+                const pipelineStatus = this.calculatePipelineStatus(checkRuns);
+                
+                return {
+                    ...prResponse,
+                    repository: {
+                        name: repoFullName.split('/')[1],
+                        full_name: repoFullName
+                    },
+                    reviews: reviewsResponse,
+                    approvalStatus,
+                    checkRuns,
+                    pipelineStatus
+                };
+            })
+        );
+        
+        this.cache.prs = prs;
+        this.cache.lastUpdated = new Date();
+        
+        // Save to storage with error handling
+        try {
+            await chrome.storage.local.set({
+                cachedPRs: this.cache.prs,
+                lastUpdated: this.cache.lastUpdated.toISOString(),
+                userInfo: this.cache.userInfo
+            });
+        } catch (storageError) {
+            console.error('Error saving PR cache to storage:', storageError);
+        }
+    }
     async loadPullRequests() {
         if (!this.apiToken) {
             this.showError('GitHub token not configured');
@@ -411,107 +588,12 @@ class GitHubPRTracker {
         try {
             this.updateStatus('Loading pull requests...', 'loading');
             
-            // Get user info if not cached
-            if (!this.cache.userInfo) {
-                const userResponse = await this.makeGitHubRequest('/user');
-                this.cache.userInfo = userResponse;
-            }
-
-            // Fetch team members for author filter
+            // Fetch team members and organizations if needed
             await this.loadTeamMembers();
-            
-            // Fetch organizations
             await this.loadOrganizations();
 
-            // If the user is not part of any organization, there are no PRs to show
-            if (this.organizations.length === 0) {
-                this.cache.prs = [];
-                this.renderPullRequests();
-                this.updateStatus('Ready', 'success');
-                return;
-            }
-
-            const orgQuery = (this.filters.organization && this.filters.organization.length > 0
-                ? this.filters.organization
-                : this.organizations
-            ).map(org => `org:${org}`).join(' ');
-            
-            // Search for PRs
-            let searchPromises = [];
-            const commonQueryPart = `type:pr state:open archived:false -reviewed-by:${this.cache.userInfo.login} ${orgQuery}`;
-
-            if (this.filters.author && this.filters.author.length > 0) {
-                this.filters.author.forEach(author => {
-                    const searchQuery = `author:${author} ${commonQueryPart}`;
-                    searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
-                });
-            } else {
-                const searchQuery = `review-requested:${this.cache.userInfo.login} ${commonQueryPart}`;
-                searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
-            }
-
-            const searchResponses = await Promise.all(searchPromises);
-            
-            const allItems = searchResponses.flatMap(response => response.items);
-            
-            // Remove duplicates by ID
-            const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
-            
-            const searchResponse = { items: uniqueItems };
-            
-            // Get detailed PR information
-            const prs = await Promise.all(
-                searchResponse.items.map(async (item) => {
-                    const repoFullName = item.repository_url.split('/').slice(-2).join('/');
-                    
-                    // Get PR details
-                    const prResponse = await this.makeGitHubRequest(`/repos/${repoFullName}/pulls/${item.number}`);
-                    
-                    // Get reviews for this PR
-                    const reviewsResponse = await this.makeGitHubRequest(`/repos/${repoFullName}/pulls/${item.number}/reviews`);
-                    
-                    // Get check runs (pipeline status)
-                    let checkRuns = [];
-                    try {
-                        // We need to get the commit SHA to fetch check runs
-                        const checksResponse = await this.makeGitHubRequest(
-                            `/repos/${repoFullName}/commits/${prResponse.head.sha}/check-runs`,
-                            { 'Accept': 'application/vnd.github.v3+json' }
-                        );
-                        checkRuns = checksResponse.check_runs || [];
-                    } catch (error) {
-                        console.error('Error fetching check runs:', error);
-                        checkRuns = [];
-                    }
-                    
-                    // Calculate approval status
-                    const approvalStatus = this.calculateApprovalStatus(reviewsResponse);
-                    
-                    // Calculate pipeline status
-                    const pipelineStatus = this.calculatePipelineStatus(checkRuns);
-                    
-                    return {
-                        ...prResponse,
-                        repository: {
-                            name: repoFullName.split('/')[1],
-                            full_name: repoFullName
-                        },
-                        reviews: reviewsResponse,
-                        approvalStatus,
-                        checkRuns,
-                        pipelineStatus
-                    };
-                })
-            );
-            
-            this.cache.prs = prs;
-            this.cache.lastUpdated = new Date();
-            
-            // Save to storage
-            await chrome.storage.local.set({
-                cachedPRs: this.cache.prs,
-                lastUpdated: this.cache.lastUpdated.toISOString()
-            });
+            // Fetch PR data
+            await this.fetchPullRequestsData();
             
             this.renderPullRequests();
             this.updateStatus('Ready', 'success');
@@ -530,13 +612,19 @@ class GitHubPRTracker {
             return;
         }
 
-        // Show loading state immediately
-        this.showMyPrsLoading();
+        // Show modal first
         this.showMyPrsModal();
         
-        try {
+        // If we have cached My PRs data, show it first
+        if (this.cache.myPrs && this.cache.myPrs.length > 0) {
+            this.renderMyPullRequestsModal();
+            this.hideMyPrsLoading();
+        } else {
+            // Show loading state if no cached data
             this.showMyPrsLoading();
-            this.showMyPrsModal(); // Show modal immediately with loading state
+        }
+        
+        try {
             this.updateStatus('Loading your pull requests...', 'loading');
             
             // Get user info if not cached
@@ -595,12 +683,12 @@ class GitHubPRTracker {
             
             this.cache.myPrs = prs;
             this.renderMyPullRequestsModal();
-            this.hideMyPrsLoading(); // Hide loading after data is rendered
+            this.hideMyPrsLoading();
             this.updateStatus('Ready', 'success');
             
         } catch (error) {
             console.error('Error loading your pull requests:', error);
-            this.hideMyPrsLoading(); // Hide loading on error
+            this.hideMyPrsLoading();
             this.showError('Failed to load your pull requests. Please check your connection and token.');
         }
     }
@@ -823,8 +911,20 @@ class GitHubPRTracker {
         
         // Update last updated time
         if (this.cache.lastUpdated) {
-            document.getElementById('lastUpdated').textContent = 
-                `Updated ${this.formatRelativeTime(this.cache.lastUpdated)}`;
+            const lastUpdatedElement = document.getElementById('lastUpdated');
+            const timeText = `Updated ${this.formatRelativeTime(this.cache.lastUpdated)}`;
+            lastUpdatedElement.textContent = timeText;
+            
+            // Add age indicator if data is stale
+            const now = new Date();
+            const diffMinutes = (now - this.cache.lastUpdated) / (1000 * 60);
+            if (diffMinutes >= this.refreshInterval) {
+                lastUpdatedElement.style.color = '#f59e0b'; // amber color for stale data
+                lastUpdatedElement.title = 'Data may be outdated';
+            } else {
+                lastUpdatedElement.style.color = ''; // reset color
+                lastUpdatedElement.title = '';
+            }
         }
 
         this.hideLoading(); // Hide loading after rendering
@@ -1017,17 +1117,15 @@ class GitHubPRTracker {
     async loadTeamMembers() {
         if (!this.apiToken) return;
 
-        const now = new Date();
-        const shouldRefreshTeamMembers = !this.teamMembersLastUpdated || 
-                                         (now - this.teamMembersLastUpdated) / (1000 * 60) >= this.refreshInterval;
-
-        if (!shouldRefreshTeamMembers && this.teamMembers.length > 0) {
+        if (!this.shouldRefreshTeamMembers() && this.teamMembers.length > 0) {
             return; // Use cached data if fresh
         }
 
         try {
             const teams = await this.makeGitHubRequestWithPagination('/user/teams');
-            const teamMemberPromises = teams.map(team => this.makeGitHubRequestWithPagination(`/orgs/${team.organization.login}/teams/${team.slug}/members`));
+            const teamMemberPromises = teams.map(team => 
+                this.makeGitHubRequestWithPagination(`/orgs/${team.organization.login}/teams/${team.slug}/members`)
+            );
             const teamMembers = await Promise.all(teamMemberPromises);
             
             const allMembers = new Set();
@@ -1036,42 +1134,55 @@ class GitHubPRTracker {
             });
 
             this.teamMembers = [...allMembers].sort();
-            this.teamMembersLastUpdated = now;
+            this.teamMembersLastUpdated = new Date();
 
-            await chrome.storage.local.set({
-                cachedTeamMembers: this.teamMembers,
-                teamMembersLastUpdated: this.teamMembersLastUpdated.toISOString()
-            });
+            // Save to cache with error handling
+            try {
+                await chrome.storage.local.set({
+                    cachedTeamMembers: this.teamMembers,
+                    teamMembersLastUpdated: this.teamMembersLastUpdated.toISOString()
+                });
+            } catch (storageError) {
+                console.error('Error saving team members to cache:', storageError);
+            }
 
         } catch (error) {
             console.error('Error loading team members:', error);
-            // We can proceed without team members, the author list will be populated from PRs
+            // Don't clear existing cache on error, just log it
+            if (this.teamMembers.length === 0) {
+                this.teamMembers = [];
+            }
         }
     }
 
     async loadOrganizations() {
         if (!this.apiToken) return;
 
-        const now = new Date();
-        const shouldRefreshOrganizations = !this.organizationsLastUpdated || 
-                                           (now - this.organizationsLastUpdated) / (1000 * 60) >= this.refreshInterval;
-
-        if (!shouldRefreshOrganizations && this.organizations.length > 0) {
+        if (!this.shouldRefreshOrganizations() && this.organizations.length > 0) {
             return; // Use cached data if fresh
         }
 
         try {
             const orgs = await this.makeGitHubRequestWithPagination('/user/orgs');
             this.organizations = orgs.map(org => org.login);
-            this.organizationsLastUpdated = now;
+            this.organizationsLastUpdated = new Date();
 
-            await chrome.storage.local.set({
-                cachedOrganizations: this.organizations,
-                organizationsLastUpdated: this.organizationsLastUpdated.toISOString()
-            });
+            // Save to cache with error handling
+            try {
+                await chrome.storage.local.set({
+                    cachedOrganizations: this.organizations,
+                    organizationsLastUpdated: this.organizationsLastUpdated.toISOString()
+                });
+            } catch (storageError) {
+                console.error('Error saving organizations to cache:', storageError);
+            }
 
         } catch (error) {
             console.error('Error loading organizations:', error);
+            // Don't clear existing cache on error, just log it
+            if (this.organizations.length === 0) {
+                this.organizations = [];
+            }
         }
     }
 
@@ -1084,6 +1195,32 @@ class GitHubPRTracker {
 
     hideLoading() {
         document.getElementById('loadingState').style.display = 'none';
+    }
+
+    showBackgroundRefreshIndicator() {
+        // Add a subtle indicator that data is being refreshed in background
+        const refreshBtn = document.getElementById('refreshBtn');
+        const icon = refreshBtn.querySelector('i');
+        
+        // Add spinning animation to refresh button
+        icon.style.animation = 'spin 2s linear infinite';
+        
+        // Update status to show background refresh
+        this.updateStatus('Refreshing...', 'loading');
+    }
+
+    hideBackgroundRefreshIndicator() {
+        const refreshBtn = document.getElementById('refreshBtn');
+        const icon = refreshBtn.querySelector('i');
+        
+        // Remove spinning animation
+        icon.style.animation = '';
+        
+        // Add brief completion animation
+        icon.style.animation = 'spin 0.5s linear';
+        setTimeout(() => {
+            icon.style.animation = '';
+        }, 500);
     }
 
     showError(message) {
@@ -1174,7 +1311,13 @@ class GitHubPRTracker {
     }
 
     async refreshPullRequests() {
-        await this.loadPullRequests();
+        if (this.cache.prs.length > 0) {
+            // If we have cached data, do background refresh
+            this.refreshDataInBackground();
+        } else {
+            // If no cached data, do full refresh
+            await this.loadPullRequests();
+        }
     }
 
     updateStatus(text, type = 'success') {
@@ -1662,19 +1805,46 @@ class GitHubPRTracker {
             return 0;
         });
     }
+
+    // Cache management utilities
+    async clearCache() {
+        try {
+            await chrome.storage.local.remove([
+                'cachedPRs',
+                'lastUpdated', 
+                'userInfo',
+                'cachedTeamMembers',
+                'teamMembersLastUpdated',
+                'cachedOrganizations',
+                'organizationsLastUpdated',
+                'previousPRs'
+            ]);
+            
+            // Reset local cache
+            this.cache.prs = [];
+            this.cache.lastUpdated = null;
+            this.cache.userInfo = null;
+            this.teamMembers = [];
+            this.teamMembersLastUpdated = null;
+            this.organizations = [];
+            this.organizationsLastUpdated = null;
+            
+            console.log('Cache cleared successfully');
+        } catch (error) {
+            console.error('Error clearing cache:', error);
+        }
+    }
+
+    // Utility method to clear all data (for debugging)
+    async clearAllData() {
+        await this.clearCache();
+        await chrome.storage.sync.clear();
+        this.updateStatus('All data cleared', 'success');
+        console.log('All data cleared');
+    }
 }
 
 // Initialize the tracker when the popup loads
 document.addEventListener('DOMContentLoaded', () => {
     new GitHubPRTracker();
 });
-
-// Add CSS animation for refresh button
-const style = document.createElement('style');
-style.textContent = `
-    @keyframes spin {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
-    }
-`;
-document.head.appendChild(style);

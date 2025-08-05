@@ -148,6 +148,7 @@ body {
 
 .status-indicator.loading {
   color: #d29922;
+  animation: pulse 1.5s ease-in-out infinite;
 }
 
 .status-indicator.error {
@@ -156,6 +157,23 @@ body {
 
 .status-text {
   color: #8b949e;
+}
+
+/* Background refresh and stale data indicators */
+.last-updated.stale {
+  color: #f59e0b !important;
+  font-style: italic;
+}
+
+/* Animation keyframes */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .footer-stats {

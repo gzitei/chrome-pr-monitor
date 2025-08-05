@@ -152,12 +152,17 @@ class BackgroundService {
                 })
             );
             
-            // Save to cache
-            await chrome.storage.local.set({
-                cachedPRs: prs,
-                lastUpdated: new Date().toISOString(),
-                userInfo: userResponse
-            });
+            // Save to cache with error handling
+            try {
+                await chrome.storage.local.set({
+                    cachedPRs: prs,
+                    lastUpdated: new Date().toISOString(),
+                    userInfo: userResponse
+                });
+            } catch (storageError) {
+                console.error('Error saving background cache to storage:', storageError);
+                // Continue execution even if storage fails
+            }
             
             // Update badge
             this.updateBadge(prs.length);
@@ -218,7 +223,11 @@ class BackgroundService {
             }
             
             // Save current PRs as previous for next comparison
-            await chrome.storage.local.set({ previousPRs: currentPRs });
+            try {
+                await chrome.storage.local.set({ previousPRs: currentPRs });
+            } catch (storageError) {
+                console.error('Error saving previous PRs to storage:', storageError);
+            }
             
         } catch (error) {
             console.error('Error checking for new PRs:', error);
