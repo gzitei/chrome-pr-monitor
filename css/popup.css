@@ -75,12 +75,11 @@ body {
 .btn-icon:hover {
   background: rgba(48, 54, 61, 1);
   color: #f0f6fc;
-  border-color: #58a6ff;
-  transform: translateY(-1px);
+  filter: brightness(1.15);
 }
 
 .btn-icon:active {
-  transform: translateY(0);
+  border-color: #58a6ff;
 }
 
 .btn-primary {
@@ -99,8 +98,8 @@ body {
 
 .btn-primary:hover {
   background: linear-gradient(135deg, #2ea043 0%, #238636 100%);
-  transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(46, 160, 67, 0.3);
+  filter: brightness(1.15);
 }
 
 .btn-secondary {
