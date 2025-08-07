@@ -77,6 +77,7 @@ class GitHubPRTracker {
         document.getElementById('closeSettingsBtn').addEventListener('click', () => this.hideSettingsModal());
         document.getElementById('cancelSettingsBtn').addEventListener('click', () => this.hideSettingsModal());
         document.getElementById('settingsForm').addEventListener('submit', (e) => this.saveSettings(e));
+        this.setupSortDropdown('refreshInterval');
         
         // Filter modal
         document.getElementById('closeFilterBtn').addEventListener('click', () => this.hideFilterModal());
@@ -261,8 +262,10 @@ class GitHubPRTracker {
         toggle.addEventListener('click', () => {
             // Close other sort dropdown
             const otherId = id === 'sortBy' ? 'sortOrder' : 'sortBy';
-            document.getElementById(`${otherId}Dropdown`).querySelector('.dropdown-menu').classList.remove('show');
-            document.getElementById(`${otherId}Dropdown`).querySelector('.dropdown-toggle').classList.remove('active');
+            if (document.getElementById(`${otherId}Dropdown`)) {
+                document.getElementById(`${otherId}Dropdown`).querySelector('.dropdown-menu').classList.remove('show');
+                document.getElementById(`${otherId}Dropdown`).querySelector('.dropdown-toggle').classList.remove('active');
+            }
 
             menu.classList.toggle('show');
             toggle.classList.toggle('active');
@@ -306,7 +309,7 @@ class GitHubPRTracker {
             if (this.apiToken) {
                 document.getElementById('githubToken').value = this.apiToken;
             }
-            document.getElementById('refreshInterval').value = this.refreshInterval;
+            this.setSortDropdownValue('refreshInterval', this.refreshInterval);
         } catch (error) {
             console.error('Error loading settings:', error);
         }
@@ -397,7 +400,7 @@ class GitHubPRTracker {
         event.preventDefault();
         
         const token = document.getElementById('githubToken').value.trim();
-        const interval = parseInt(document.getElementById('refreshInterval').value);
+        const interval = parseInt(document.querySelector('#refreshIntervalDropdown .dropdown-label').getAttribute('data-value'));
         
         if (!token) {
             this.showError('GitHub token is required');

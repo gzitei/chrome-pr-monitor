@@ -119,13 +119,31 @@
                     </div>
                     <div class="form-group">
                         <label for="refreshInterval">Auto-refresh interval (minutes)</label>
-                        <select id="refreshInterval">
-                            <option value="5">5 minutes</option>
-                            <option value="10" selected>10 minutes</option>
-                            <option value="15">15 minutes</option>
-                            <option value="30">30 minutes</option>
-                            <option value="60">1 hour</option>
-                        </select>
+                        <div class="custom-dropdown" id="refreshIntervalDropdown">
+                            <button type="button" class="dropdown-toggle">
+                                <span class="dropdown-label" data-default="Select refresh interval">10 minutes</span>
+                                <i class="fas fa-chevron-down"></i>
+                            </button>
+                            <div class="dropdown-menu">
+                                <div class="dropdown-options" id="refreshIntervalOptions">
+                                    <div class="dropdown-option" data-value="5">
+                                        <label><span>5 minutes</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="10">
+                                        <label><span>10 minutes</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="15">
+                                        <label><span>15 minutes</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="30">
+                                        <label><span>30 minutes</span></label>
+                                    </div>
+                                    <div class="dropdown-option" data-value="60">
+                                        <label><span>1 hour</span></label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </form>
             </div>
