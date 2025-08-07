@@ -169,7 +169,19 @@
             <div class="modal-content">
                 <form id="filterForm">
                     <div class="form-group">
-                        <label>Author</label>
+                        <label>Author / Team</label>
+                        <div class="filter-mode-selector">
+                            <div class="mode-tabs">
+                                <button type="button" class="mode-tab active" data-mode="authors" id="authorsTab">
+                                    <i class="fas fa-user"></i>
+                                    Authors
+                                </button>
+                                <button type="button" class="mode-tab" data-mode="teams" id="teamsTab">
+                                    <i class="fas fa-users"></i>
+                                    Teams
+                                </button>
+                            </div>
+                        </div>
                         <div class="custom-dropdown" id="authorDropdown">
                             <button type="button" class="dropdown-toggle">
                                 <span class="dropdown-label">Select Authors</span>
@@ -177,10 +189,10 @@
                             </button>
                             <div class="dropdown-menu">
                                 <div class="dropdown-search">
-                                    <input type="text" placeholder="Search authors..." class="search-input">
+                                    <input type="text" placeholder="Search..." class="search-input">
                                 </div>
                                 <div class="dropdown-options" id="authorOptions">
-                                    <!-- Authors will be dynamically populated -->
+                                    <!-- Authors/Teams will be dynamically populated -->
                                 </div>
                                 <div class="dropdown-actions">
                                     <button type="button" class="btn-link select-all">Select All</button>
@@ -343,16 +355,24 @@
                         </div>
                     </div>
                     <div class="form-group">
-                        <label for="approvalCount">Number of Approvals</label>
-                        <div class="input-group approval-count-filter">
-                            <select id="approvalCountOperator">
-                                <option value="none">None</option>
-                                <option value="equals">Equals</option>
-                                <option value="greaterThan">Greater than</option>
-                                <option value="lessThan">Less than</option>
-                            </select>
-                            <input type="string" pattern="[0-9]+" id="approvalCountValue" value="0">
+                        <label>Number of Approvals</label>
+                        <div class="filter-mode-selector">
+                            <div class="mode-tabs">
+                                <button type="button" class="mode-tab active" data-mode="none" id="noneTab">
+                                    <i class="fas fa-ban"></i>
+                                </button>
+                                <button type="button" class="mode-tab" data-mode="equals" id="equalsTab">
+                                    <i class="fas fa-equals"></i>
+                                </button>
+                                <button type="button" class="mode-tab" data-mode="greaterThan" id="greaterThanTab">
+                                    <i class="fas fa-greater-than"></i>
+                                </button>
+                                <button type="button" class="mode-tab" data-mode="lessThan" id="lessThanTab">
+                                    <i class="fas fa-less-than"></i>
+                                </button>
+                            </div>
                         </div>
+                        <input type="string" pattern="[0-9]+" id="approvalCountValue" value="0" style="visibility: hidden; margin-top: 12px;">
                     </div>
                 </form>
             </div>

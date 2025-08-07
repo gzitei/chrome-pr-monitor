@@ -12,6 +12,17 @@ class GitHubPRTracker {
         };
         this.filters = {
             author: [],
+            authorMode: 'authors', // 'authors' or 'teams'
+            organization: [],
+            repository: [],
+            ciStatus: [],
+            approval: [],
+            draft: [],
+            approvalCount: { operator: 'none', value: 0 }
+        };
+        this.tempFilters = { // Temporary filters for modal state
+            author: [],
+            authorMode: 'authors',
             organization: [],
             repository: [],
             ciStatus: [],
@@ -25,6 +36,9 @@ class GitHubPRTracker {
         };
         this.teamMembers = [];
         this.teamMembersLastUpdated = null;
+        this.teams = []; // Store actual teams user is part of
+        this.teamsLastUpdated = null;
+        this.teamMembershipCache = {}; // Cache team membership data
         this.organizations = [];
         this.organizationsLastUpdated = null;
         
@@ -38,6 +52,7 @@ class GitHubPRTracker {
         await this.loadSortSettings();
         await this.loadCachedData();
         await this.loadTeamMembers(); // Load team members on init
+        await this.loadTeams(); // Load teams on init
         this.setupEventListeners();
         this.updateUI();
         
@@ -85,16 +100,7 @@ class GitHubPRTracker {
         document.getElementById('applyFilterBtn').addEventListener('click', () => this.applyFilters());
 
         // Approval count filter event listeners
-        document.getElementById('approvalCountOperator').addEventListener('change', () => {
-            const approvalCountOperator = document.getElementById('approvalCountOperator');
-            const approvalCountValue = document.getElementById('approvalCountValue');
-            if (approvalCountOperator.value === 'none') {
-              approvalCountValue.style.visibility = 'hidden';
-            } else {
-              approvalCountValue.style.visibility = 'visible';
-            }
-            this.updateFilterPreview();
-        });
+        this.setupApprovalCountTabEventListeners();
         document.getElementById('approvalCountValue').addEventListener('input', () => this.updateFilterPreview());
         
         // Sort modal
@@ -148,8 +154,75 @@ class GitHubPRTracker {
         // Setup search functionality for author and repository dropdowns
         this.setupDropdownSearch();
 
+        // Setup mode tabs for author/team filtering
+        this.setupModeTabEventListeners();
+
+        // Setup approval count tabs
+        this.setupApprovalCountTabEventListeners();
+
         // Setup sort dropdowns
         this.setupSortDropdowns();
+    }
+
+    setupApprovalCountTabEventListeners() {
+        const noneTab = document.getElementById('noneTab');
+        const equalsTab = document.getElementById('equalsTab');
+        const greaterThanTab = document.getElementById('greaterThanTab');
+        const lessThanTab = document.getElementById('lessThanTab');
+        
+        noneTab.addEventListener('click', () => {
+            this.setApprovalCountOperator('none');
+        });
+        
+        equalsTab.addEventListener('click', () => {
+            this.setApprovalCountOperator('equals');
+        });
+        
+        greaterThanTab.addEventListener('click', () => {
+            this.setApprovalCountOperator('greaterThan');
+        });
+        
+        lessThanTab.addEventListener('click', () => {
+            this.setApprovalCountOperator('lessThan');
+        });
+    }
+    
+    setApprovalCountOperator(mode) {
+        this.tempFilters.approvalCount.operator = mode;
+        
+        // Update tab appearance
+        const noneTab = document.getElementById('noneTab');
+        const equalsTab = document.getElementById('equalsTab');
+        const greaterThanTab = document.getElementById('greaterThanTab');
+        const lessThanTab = document.getElementById('lessThanTab');
+        const approvalCountValue = document.getElementById('approvalCountValue');
+        
+        // Remove active class from all tabs
+        [noneTab, equalsTab, greaterThanTab, lessThanTab].forEach(tab => {
+            tab.classList.remove('active');
+        });
+        
+        // Add active class to selected tab
+        switch(mode) {
+            case 'none':
+                noneTab.classList.add('active');
+                approvalCountValue.style.visibility = 'hidden';
+                break;
+            case 'equals':
+                equalsTab.classList.add('active');
+                approvalCountValue.style.visibility = 'visible';
+                break;
+            case 'greaterThan':
+                greaterThanTab.classList.add('active');
+                approvalCountValue.style.visibility = 'visible';
+                break;
+            case 'lessThan':
+                lessThanTab.classList.add('active');
+                approvalCountValue.style.visibility = 'visible';
+                break;
+        }
+        
+        this.updateFilterPreview();
     }
     
     setupCustomDropdowns() {
@@ -225,6 +298,74 @@ class GitHubPRTracker {
         });
     }
     
+    setupModeTabEventListeners() {
+        const authorsTab = document.getElementById('authorsTab');
+        const teamsTab = document.getElementById('teamsTab');
+        
+        authorsTab.addEventListener('click', () => {
+            this.setAuthorMode('authors');
+        });
+        
+        teamsTab.addEventListener('click', () => {
+            this.setAuthorMode('teams');
+        });
+    }
+    
+    setAuthorMode(mode) {
+        this.tempFilters.authorMode = mode;
+        
+        // Update tab appearance
+        const authorsTab = document.getElementById('authorsTab');
+        const teamsTab = document.getElementById('teamsTab');
+        
+        if (mode === 'authors') {
+            authorsTab.classList.add('active');
+            teamsTab.classList.remove('active');
+        } else {
+            authorsTab.classList.remove('active');
+            teamsTab.classList.add('active');
+        }
+        
+        // Only clear current temporary selections if we don't have existing selections for this mode
+        // This preserves user's current filter selections during modal session
+        if (!this.tempFilters.author || this.tempFilters.author.length === 0) {
+            this.tempFilters.author = [];
+        }
+        this.populateAuthorOptions();
+        this.updateFilterPreview();
+    }
+    
+    populateAuthorOptions() {
+        const authorOptions = document.getElementById('authorOptions');
+        const label = document.querySelector('#authorDropdown .dropdown-label');
+        const searchInput = document.querySelector('#authorDropdown .search-input');
+        
+        if (this.tempFilters.authorMode === 'authors') {
+            // Show individual authors
+            const authors = new Set(this.teamMembers);
+            if (this.cache.prs) {
+                this.cache.prs.forEach(pr => {
+                    authors.add(pr.user.login);
+                });
+            }
+            
+            this.populateCheckboxOptions(authorOptions, authors, this.tempFilters.author);
+            label.textContent = this.tempFilters.author.length === 0 ? 'Select Authors' : 
+                               this.tempFilters.author.length === 1 ? this.tempFilters.author[0] : 
+                               `${this.tempFilters.author.length} selected`;
+            searchInput.placeholder = 'Search authors...';
+        } else {
+            // Show actual teams the user is part of
+            const teamNames = new Set(this.teams.map(team => team.displayName));
+            
+            this.populateCheckboxOptions(authorOptions, teamNames, this.tempFilters.author);
+            label.textContent = this.tempFilters.author.length === 0 ? 'Select Teams' : 
+                               this.tempFilters.author.length === 1 ? this.tempFilters.author[0] : 
+                               `${this.tempFilters.author.length} selected`;
+            searchInput.placeholder = 'Search teams...';
+        }
+    }
+
     setupDropdownSearch() {
         const searchContainers = ['author', 'organization', 'repo'];
         
@@ -345,6 +486,9 @@ class GitHubPRTracker {
                 'userInfo', 
                 'cachedTeamMembers', 
                 'teamMembersLastUpdated',
+                'cachedTeams',
+                'teamsLastUpdated',
+                'teamMembershipCache',
                 'cachedOrganizations',
                 'organizationsLastUpdated'
             ]);
@@ -355,6 +499,9 @@ class GitHubPRTracker {
             this.cache.userInfo = result.userInfo || null;
             this.teamMembers = Array.isArray(result.cachedTeamMembers) ? result.cachedTeamMembers : [];
             this.teamMembersLastUpdated = result.teamMembersLastUpdated ? new Date(result.teamMembersLastUpdated) : null;
+            this.teams = Array.isArray(result.cachedTeams) ? result.cachedTeams : [];
+            this.teamsLastUpdated = result.teamsLastUpdated ? new Date(result.teamsLastUpdated) : null;
+            this.teamMembershipCache = result.teamMembershipCache || {};
             this.organizations = Array.isArray(result.cachedOrganizations) ? result.cachedOrganizations : [];
             this.organizationsLastUpdated = result.organizationsLastUpdated ? new Date(result.organizationsLastUpdated) : null;
         } catch (error) {
@@ -365,6 +512,9 @@ class GitHubPRTracker {
             this.cache.userInfo = null;
             this.teamMembers = [];
             this.teamMembersLastUpdated = null;
+            this.teams = [];
+            this.teamsLastUpdated = null;
+            this.teamMembershipCache = {};
             this.organizations = [];
             this.organizationsLastUpdated = null;
         }
@@ -384,6 +534,15 @@ class GitHubPRTracker {
         const now = new Date();
         const diffMinutes = (now - this.teamMembersLastUpdated) / (1000 * 60);
         // Refresh team members less frequently (every 6 intervals)
+        return diffMinutes >= (this.refreshInterval * 6);
+    }
+
+    shouldRefreshTeams() {
+        if (!this.teamsLastUpdated) return true;
+        
+        const now = new Date();
+        const diffMinutes = (now - this.teamsLastUpdated) / (1000 * 60);
+        // Refresh teams less frequently (every 6 intervals)
         return diffMinutes >= (this.refreshInterval * 6);
     }
 
@@ -439,6 +598,7 @@ class GitHubPRTracker {
             
             // Load team members and pull requests
             await this.loadTeamMembers();
+            await this.loadTeams();
             await this.loadOrganizations();
             await this.loadPullRequests();
             
@@ -463,6 +623,9 @@ class GitHubPRTracker {
             if (this.shouldRefreshTeamMembers()) {
                 await this.loadTeamMembers();
             }
+            if (this.shouldRefreshTeams()) {
+                await this.loadTeams();
+            }
             if (this.shouldRefreshOrganizations()) {
                 await this.loadOrganizations();
             }
@@ -480,6 +643,30 @@ class GitHubPRTracker {
             this.hideBackgroundRefreshIndicator();
             this.updateStatus('Refresh failed', 'error');
         }
+    }
+
+    async expandTeamsToMembers(teams) {
+        const allMembers = new Set();
+        
+        for (const teamName of teams) {
+            try {
+                // Get team members from cache
+                const members = this.teamMembershipCache[teamName] || [];
+                members.forEach(member => allMembers.add(member));
+                
+                // If no cached data, try to refresh team data
+                if (members.length === 0) {
+                    console.warn(`No cached members found for team ${teamName}, trying to refresh...`);
+                    await this.loadTeams();
+                    const refreshedMembers = this.teamMembershipCache[teamName] || [];
+                    refreshedMembers.forEach(member => allMembers.add(member));
+                }
+            } catch (error) {
+                console.error(`Error expanding team ${teamName}:`, error);
+            }
+        }
+        
+        return Array.from(allMembers);
     }
 
     async fetchPullRequestsData() {
@@ -505,10 +692,20 @@ class GitHubPRTracker {
         const commonQueryPart = `type:pr state:open archived:false -reviewed-by:${this.cache.userInfo.login} ${orgQuery}`;
 
         if (this.filters.author && this.filters.author.length > 0) {
-            this.filters.author.forEach(author => {
-                const searchQuery = `author:${author} ${commonQueryPart}`;
-                searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
-            });
+            if (this.filters.authorMode === 'teams') {
+                // For team filtering, we need to expand teams to their members
+                const teamMembers = await this.expandTeamsToMembers(this.filters.author);
+                teamMembers.forEach(author => {
+                    const searchQuery = `author:${author} ${commonQueryPart}`;
+                    searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
+                });
+            } else {
+                // For author filtering, use authors directly
+                this.filters.author.forEach(author => {
+                    const searchQuery = `author:${author} ${commonQueryPart}`;
+                    searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
+                });
+            }
         } else {
             const searchQuery = `review-requested:${this.cache.userInfo.login} ${commonQueryPart}`;
             searchPromises.push(this.makeGitHubRequest(`/search/issues?q=${encodeURIComponent(searchQuery)}&sort=updated&order=desc`));
@@ -593,6 +790,7 @@ class GitHubPRTracker {
             
             // Fetch team members and organizations if needed
             await this.loadTeamMembers();
+            await this.loadTeams();
             await this.loadOrganizations();
 
             // Fetch PR data
@@ -1158,6 +1356,62 @@ class GitHubPRTracker {
         }
     }
 
+    async loadTeams() {
+        if (!this.apiToken) return;
+
+        if (!this.shouldRefreshTeams() && this.teams.length > 0) {
+            return; // Use cached data if fresh
+        }
+
+        try {
+            const teams = await this.makeGitHubRequestWithPagination('/user/teams');
+            
+            // Store team information with organization context
+            this.teams = teams.map(team => ({
+                id: team.id,
+                name: team.name,
+                slug: team.slug,
+                organization: team.organization.login,
+                displayName: `${team.organization.login}/${team.name}`,
+                description: team.description || ''
+            }));
+            
+            this.teamsLastUpdated = new Date();
+
+            // Load team membership data for each team
+            for (const team of this.teams) {
+                try {
+                    const members = await this.makeGitHubRequestWithPagination(
+                        `/orgs/${team.organization}/teams/${team.slug}/members`
+                    );
+                    this.teamMembershipCache[team.displayName] = members.map(member => member.login);
+                } catch (error) {
+                    console.error(`Error loading members for team ${team.displayName}:`, error);
+                    this.teamMembershipCache[team.displayName] = [];
+                }
+            }
+
+            // Save to cache with error handling
+            try {
+                await chrome.storage.local.set({
+                    cachedTeams: this.teams,
+                    teamsLastUpdated: this.teamsLastUpdated.toISOString(),
+                    teamMembershipCache: this.teamMembershipCache
+                });
+            } catch (storageError) {
+                console.error('Error saving teams to cache:', storageError);
+            }
+
+        } catch (error) {
+            console.error('Error loading teams:', error);
+            // Don't clear existing cache on error, just log it
+            if (this.teams.length === 0) {
+                this.teams = [];
+                this.teamMembershipCache = {};
+            }
+        }
+    }
+
     async loadOrganizations() {
         if (!this.apiToken) return;
 
@@ -1365,24 +1619,26 @@ class GitHubPRTracker {
     
     // Filter Modal Methods
     async showFilterModal() {
-        // Ensure team members and organizations are loaded before showing the filter modal
+        // Ensure team members, teams, and organizations are loaded before showing the filter modal
         if (this.teamMembers.length === 0) {
             await this.loadTeamMembers();
+        }
+        if (this.teams.length === 0) {
+            await this.loadTeams();
         }
         if (this.organizations.length === 0) {
             await this.loadOrganizations();
         }
 
+        // Initialize temporary filters with current applied filters for this modal session
+        this.initializeTempFilters();
+
         // Populate filter dropdowns first
         this.populateFilterOptions();
 
-        // Set initial values for approval count filter
-        document.getElementById('approvalCountOperator').value = this.filters.approvalCount.operator;
-        document.getElementById('approvalCountValue').value = this.filters.approvalCount.value;
-        
-        const approvalCountOperator = document.getElementById('approvalCountOperator');
-        const approvalCountValue = document.getElementById('approvalCountValue');
-        approvalCountValue.style.visibility = approvalCountOperator.value === 'none' ? 'hidden' : 'visible';
+        // Set initial values for approval count filter from temporary filters
+        this.setApprovalCountOperator(this.tempFilters.approvalCount.operator);
+        document.getElementById('approvalCountValue').value = this.tempFilters.approvalCount.value;
 
         document.getElementById('filterModal').style.display = 'flex';
         
@@ -1396,48 +1652,86 @@ class GitHubPRTracker {
         // Update filter preview
         this.updateFilterPreview();
     }
+
+    initializeTempFilters() {
+        // Initialize temporary filters with current applied filters for this modal session
+        this.tempFilters = {
+            author: [...this.filters.author],
+            authorMode: this.filters.authorMode,
+            organization: [...this.filters.organization],
+            repository: [...this.filters.repository],
+            ciStatus: [...this.filters.ciStatus],
+            approval: [...this.filters.approval],
+            draft: [...this.filters.draft],
+            approvalCount: { ...this.filters.approvalCount }
+        };
+    }
     
     hideFilterModal() {
         document.getElementById('filterModal').style.display = 'none';
+        // Reset temporary filters to match applied filters when modal is closed without applying
+        this.resetTempFilters();
+    }
+
+    resetTempFilters() {
+        // Reset temporary filters to match current applied filters
+        this.tempFilters = {
+            author: [...this.filters.author],
+            authorMode: this.filters.authorMode,
+            organization: [...this.filters.organization],
+            repository: [...this.filters.repository],
+            ciStatus: [...this.filters.ciStatus],
+            approval: [...this.filters.approval],
+            draft: [...this.filters.draft],
+            approvalCount: { ...this.filters.approvalCount }
+        };
     }
     
     populateFilterOptions() {
         if (!this.cache.prs || this.cache.prs.length === 0) return;
         
-        // Get unique authors and repositories
-        const authors = new Set(this.teamMembers);
+        // Set the mode tab state based on temporary filters
+        const authorsTab = document.getElementById('authorsTab');
+        const teamsTab = document.getElementById('teamsTab');
+        
+        if (this.tempFilters.authorMode === 'teams') {
+            authorsTab.classList.remove('active');
+            teamsTab.classList.add('active');
+        } else {
+            authorsTab.classList.add('active');
+            teamsTab.classList.remove('active');
+        }
+        
+        // Populate authors/teams based on current mode
+        this.populateAuthorOptions();
+        
+        // Get unique organizations and repositories
         const organizations = new Set(this.organizations);
         const repositories = new Set();
         
         this.cache.prs.forEach(pr => {
-            authors.add(pr.user.login);
             repositories.add(pr.repository.full_name);
         });
-        
-        // Populate author dropdown
-        const authorOptions = document.getElementById('authorOptions');
-        this.populateCheckboxOptions(authorOptions, authors, this.filters.author);
 
         // Populate organization dropdown
         const organizationOptions = document.getElementById('organizationOptions');
-        this.populateCheckboxOptions(organizationOptions, organizations, this.filters.organization);
+        this.populateCheckboxOptions(organizationOptions, organizations, this.tempFilters.organization);
         
         // Populate repository dropdown
         const repoOptions = document.getElementById('repoOptions');
-        this.populateCheckboxOptions(repoOptions, repositories, this.filters.repository);
+        this.populateCheckboxOptions(repoOptions, repositories, this.tempFilters.repository);
         
         // Set selected values for other dropdowns
-        this.setCheckboxValues('ciStatusOptions', this.filters.ciStatus);
-        this.setCheckboxValues('approvalOptions', this.filters.approval);
-        this.setCheckboxValues('draftOptions', this.filters.draft);
-        this.setCheckboxValues('draftOptions', this.filters.draft);
+        this.setCheckboxValues('ciStatusOptions', this.tempFilters.ciStatus);
+        this.setCheckboxValues('approvalOptions', this.tempFilters.approval);
+        this.setCheckboxValues('draftOptions', this.tempFilters.draft);
 
         // Populate draft dropdown
         const draftOptions = document.getElementById('draftOptions');
-        this.populateCheckboxOptions(draftOptions, new Set(['true', 'false']), this.filters.draft, {'true': 'Draft', 'false': 'Not Draft'});
+        this.populateCheckboxOptions(draftOptions, new Set(['true', 'false']), this.tempFilters.draft, {'true': 'Draft', 'false': 'Not Draft'});
 
-        // Update dropdown labels
-        this.updateDropdownLabels();
+        // Update dropdown labels based on temporary filters, not applied filters
+        this.updateDropdownLabelsFromTempFilters();
 
         // Re-attach search functionality
         this.setupDropdownSearch();
@@ -1495,6 +1789,7 @@ class GitHubPRTracker {
         ];
         
         dropdownMap.forEach(({id, filterKey}) => {
+            // Use applied filters for display, not temporary filters
             const selected = this.filters[filterKey] || [];
             const label = document.querySelector(`#${id}Dropdown .dropdown-label`);
             
@@ -1503,10 +1798,50 @@ class GitHubPRTracker {
             if (selected.length === 0) {
                 label.textContent = `Select ${id === 'ciStatus' ? 'CI Statuses' : 
                                     id === 'repo' ? 'Repositories' : 
-                                    id === 'author' ? 'Authors' : 
+                                    id === 'author' ? (this.filters.authorMode === 'teams' ? 'Teams' : 'Authors') : 
+                                    id === 'draft' ? 'Draft Status' :
                                     'Approval Statuses'}`;
             } else if (selected.length === 1) {
-                label.textContent = selected[0];
+                if (id === 'draft') {
+                    label.textContent = selected[0] === 'true' ? 'Draft' : 'Not Draft';
+                } else {
+                    label.textContent = selected[0];
+                }
+            } else {
+                label.textContent = `${selected.length} selected`;
+            }
+        });
+    }
+
+    updateDropdownLabelsFromTempFilters() {
+        const dropdownMap = [
+            {id: 'author', filterKey: 'author'},
+            {id: 'organization', filterKey: 'organization'},
+            {id: 'repo', filterKey: 'repository'},
+            {id: 'ciStatus', filterKey: 'ciStatus'},
+            {id: 'approval', filterKey: 'approval'},
+            {id: 'draft', filterKey: 'draft'}
+        ];
+        
+        dropdownMap.forEach(({id, filterKey}) => {
+            // Use temporary filters for display during modal session
+            const selected = this.tempFilters[filterKey] || [];
+            const label = document.querySelector(`#${id}Dropdown .dropdown-label`);
+            
+            if (!label) return; // Skip if element doesn't exist
+            
+            if (selected.length === 0) {
+                label.textContent = `Select ${id === 'ciStatus' ? 'CI Statuses' : 
+                                    id === 'repo' ? 'Repositories' : 
+                                    id === 'author' ? (this.tempFilters.authorMode === 'teams' ? 'Teams' : 'Authors') : 
+                                    id === 'draft' ? 'Draft Status' :
+                                    'Approval Statuses'}`;
+            } else if (selected.length === 1) {
+                if (id === 'draft') {
+                    label.textContent = selected[0] === 'true' ? 'Draft' : 'Not Draft';
+                } else {
+                    label.textContent = selected[0];
+                }
             } else {
                 label.textContent = `${selected.length} selected`;
             }
@@ -1516,6 +1851,7 @@ class GitHubPRTracker {
     clearFilters() {
         this.filters = {
             author: [],
+            authorMode: 'authors',
             organization: [],
             repository: [],
             ciStatus: [],
@@ -1524,23 +1860,44 @@ class GitHubPRTracker {
             approvalCount: { operator: 'none', value: 0 }
         };
         
+        this.tempFilters = {
+            author: [],
+            authorMode: 'authors',
+            organization: [],
+            repository: [],
+            ciStatus: [],
+            approval: [],
+            draft: [],
+            approvalCount: { operator: 'none', value: 0 }
+        };
+        
+        // Reset mode tabs
+        const authorsTab = document.getElementById('authorsTab');
+        const teamsTab = document.getElementById('teamsTab');
+        authorsTab.classList.add('active');
+        teamsTab.classList.remove('active');
+        
         // Reset all checkboxes in dropdowns
-        const optionContainers = ['authorOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
+        const optionContainers = ['authorOptions', 'organizationOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
         optionContainers.forEach(id => {
             const container = document.getElementById(id);
-            const checkboxes = container.querySelectorAll('input[type="checkbox"]');
-            checkboxes.forEach(checkbox => {
-                checkbox.checked = false;
-            });
+            if (container) {
+                const checkboxes = container.querySelectorAll('input[type="checkbox"]');
+                checkboxes.forEach(checkbox => {
+                    checkbox.checked = false;
+                });
+            }
         });
         
         // Reset approval count filter UI
-        document.getElementById('approvalCountOperator').value = 'none';
+        this.setApprovalCountOperator('none');
         document.getElementById('approvalCountValue').value = 0;
-        document.getElementById('approvalCountValue').style.visibility = 'hidden';
         
         // Update dropdown labels
-        this.updateDropdownLabels();
+        this.updateDropdownLabelsFromTempFilters();
+        
+        // Update filter preview
+        this.updateFilterPreview();
         
         // Update filter button state
         const filterBtn = document.getElementById('filterBtn');
@@ -1551,60 +1908,73 @@ class GitHubPRTracker {
     }
     
     updateFilterPreview() {
-        // Calculate a preview of how many PRs would match the current filter selection
+        // Calculate a preview of how many PRs would match the current temporary filter selection
         const tempAuthorValues = this.getCheckedValues('authorOptions');
         const tempOrganizationValues = this.getCheckedValues('organizationOptions');
         const tempRepoValues = this.getCheckedValues('repoOptions');
         const tempCiValues = this.getCheckedValues('ciStatusOptions');
         const tempApprovalValues = this.getCheckedValues('approvalOptions');
-        const tempApprovalCountOperator = document.getElementById('approvalCountOperator').value;
+        const tempApprovalCountOperator = this.tempFilters.approvalCount.operator;
         const tempApprovalCountValue = parseInt(document.getElementById('approvalCountValue').value);
         const tempDraftValues = this.getCheckedValues('draftOptions');
         
-        const tempFilters = {
-            author: tempAuthorValues,
-            organization: tempOrganizationValues,
-            repository: tempRepoValues,
-            ciStatus: tempCiValues,
-            approval: tempApprovalValues,
-            draft: tempDraftValues,
-            approvalCount: { operator: tempApprovalCountOperator, value: tempApprovalCountValue }
-        };
+        // Update temporary filters with current selections
+        this.tempFilters.author = tempAuthorValues;
+        this.tempFilters.organization = tempOrganizationValues;
+        this.tempFilters.repository = tempRepoValues;
+        this.tempFilters.ciStatus = tempCiValues;
+        this.tempFilters.approval = tempApprovalValues;
+        this.tempFilters.approvalCount = { operator: tempApprovalCountOperator, value: tempApprovalCountValue };
+        this.tempFilters.draft = tempDraftValues;
         
         // Count how many PRs would match these filters
         let matchCount = 0;
         
         if (this.cache.prs) {
             matchCount = this.cache.prs.filter(pr => {
-                // Filter by author
-                if (tempFilters.author.length > 0 && !tempFilters.author.includes(pr.user.login)) {
-                    return false;
+                // Filter by author (expand teams if in team mode)
+                if (this.tempFilters.author.length > 0) {
+                    if (this.tempFilters.authorMode === 'teams') {
+                        // For team mode, check if the PR author is in any of the selected teams
+                        const isInSelectedTeams = this.tempFilters.author.some(teamName => {
+                            const teamMembers = this.teamMembershipCache[teamName] || [];
+                            return teamMembers.includes(pr.user.login);
+                        });
+                        if (!isInSelectedTeams) {
+                            return false;
+                        }
+                    } else {
+                        // For author mode, direct comparison
+                        if (!this.tempFilters.author.includes(pr.user.login)) {
+                            return false;
+                        }
+                    }
                 }
 
                 // Filter by organization
-                if (tempFilters.organization.length > 0 && !tempFilters.organization.includes(pr.repository.full_name.split('/')[0])) {
+                if (this.tempFilters.organization.length > 0 && !this.tempFilters.organization.includes(pr.repository.full_name.split('/')[0])) {
                     return false;
                 }
                 
                 // Filter by repository
-                if (tempFilters.repository.length > 0 && !tempFilters.repository.includes(pr.repository.full_name)) {
+                if (this.tempFilters.repository.length > 0 && !this.tempFilters.repository.includes(pr.repository.full_name)) {
                     return false;
                 }
                 
                 // Filter by CI status
-                if (tempFilters.ciStatus.length > 0 && !tempFilters.ciStatus.includes(pr.pipelineStatus?.status)) {
+                if (this.tempFilters.ciStatus.length > 0 && !this.tempFilters.ciStatus.includes(pr.pipelineStatus?.status)) {
                     return false;
                 }
                 
                 // Filter by approval status
-                if (tempFilters.approval.length > 0 && !tempFilters.approval.includes(pr.approvalStatus?.status)) {
+                if (this.tempFilters.approval.length > 0 && !this.tempFilters.approval.includes(pr.approvalStatus?.status)) {
                     return false;
                 }
 
                 // Filter by approval count
                 const approvalCount = pr.approvalStatus?.approvals || 0;
-                const operator = tempFilters.approvalCount.operator;
-                const value = tempFilters.approvalCount.value;
+                const operator = this.tempFilters.approvalCount.operator;
+                const value = this.tempFilters.approvalCount.value;
 
                 if (operator === 'none') {
                     // No filter applied for approval count
@@ -1644,7 +2014,7 @@ class GitHubPRTracker {
             if (selected.length === 0) {
                 label.textContent = `Select ${filterId === 'ciStatus' ? 'CI Statuses' :
                                     filterId === 'repo' ? 'Repositories' :
-                                    filterId === 'author' ? 'Authors' :
+                                    filterId === 'author' ? (this.tempFilters.authorMode === 'teams' ? 'Teams' : 'Authors') :
                                     filterId === 'draft' ? 'Draft Status' :
                                     'Approval Statuses'}`;
             } else if (selected.length === 1) {
@@ -1674,15 +2044,17 @@ class GitHubPRTracker {
     }
     
     applyFilters() {
-        // Get values from custom dropdowns
-        this.filters.author = this.getCheckedValues('authorOptions');
-        this.filters.organization = this.getCheckedValues('organizationOptions');
-        this.filters.repository = this.getCheckedValues('repoOptions');
-        this.filters.ciStatus = this.getCheckedValues('ciStatusOptions');
-        this.filters.approval = this.getCheckedValues('approvalOptions');
-        this.filters.approvalCount.operator = document.getElementById('approvalCountOperator').value;
-        this.filters.approvalCount.value = parseInt(document.getElementById('approvalCountValue').value);
-        this.filters.draft = this.getCheckedValues('draftOptions');
+        // Copy temporary filters to actual filters
+        this.filters = {
+            author: [...this.tempFilters.author],
+            authorMode: this.tempFilters.authorMode,
+            organization: [...this.tempFilters.organization],
+            repository: [...this.tempFilters.repository],
+            ciStatus: [...this.tempFilters.ciStatus],
+            approval: [...this.tempFilters.approval],
+            approvalCount: { ...this.tempFilters.approvalCount },
+            draft: [...this.tempFilters.draft]
+        };
         
         // Save filters to storage
         try {
@@ -1693,7 +2065,11 @@ class GitHubPRTracker {
         
         // Update filter button state (add indicator if filters are active)
         const filterBtn = document.getElementById('filterBtn');
-        const hasActiveFilters = Object.values(this.filters).some(arr => arr.length > 0);
+        const hasActiveFilters = Object.entries(this.filters).some(([key, value]) => {
+            if (key === 'authorMode') return false; // Don't count mode as active filter
+            if (key === 'approvalCount') return value.operator !== 'none';
+            return Array.isArray(value) ? value.length > 0 : false;
+        });
         
         if (hasActiveFilters) {
             filterBtn.classList.add('filter-active');
@@ -1711,8 +2087,22 @@ class GitHubPRTracker {
         
         return this.cache.prs.filter(pr => {
             // Filter by author - if any authors are selected, PR author must be in the list
-            if (this.filters.author.length > 0 && !this.filters.author.includes(pr.user.login)) {
-                return false;
+            if (this.filters.author.length > 0) {
+                if (this.filters.authorMode === 'teams') {
+                    // For team mode, check if author is member of any selected teams
+                    const isInSelectedTeams = this.filters.author.some(teamName => {
+                        const teamMembers = this.teamMembershipCache[teamName] || [];
+                        return teamMembers.includes(pr.user.login);
+                    });
+                    if (!isInSelectedTeams) {
+                        return false;
+                    }
+                } else {
+                    // For author mode, direct comparison
+                    if (!this.filters.author.includes(pr.user.login)) {
+                        return false;
+                    }
+                }
             }
 
             // Filter by organization - if any organizations are selected, PR organization must be in the list
@@ -1818,6 +2208,9 @@ class GitHubPRTracker {
                 'userInfo',
                 'cachedTeamMembers',
                 'teamMembersLastUpdated',
+                'cachedTeams',
+                'teamsLastUpdated',
+                'teamMembershipCache',
                 'cachedOrganizations',
                 'organizationsLastUpdated',
                 'previousPRs'
@@ -1829,6 +2222,9 @@ class GitHubPRTracker {
             this.cache.userInfo = null;
             this.teamMembers = [];
             this.teamMembersLastUpdated = null;
+            this.teams = [];
+            this.teamsLastUpdated = null;
+            this.teamMembershipCache = {};
             this.organizations = [];
             this.organizationsLastUpdated = null;
             

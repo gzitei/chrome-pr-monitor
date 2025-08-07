@@ -7,7 +7,7 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+  background: #0d1117;
   color: #f0f6fc;
   min-width: 600px;
   overflow-x: hidden;
@@ -535,6 +535,49 @@ body {
   outline: none;
   border-color: #58a6ff;
   box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.1);
+}
+
+/* Mode Selector Tabs */
+.filter-mode-selector {
+  margin-bottom: 12px;
+}
+
+.mode-tabs {
+  display: flex;
+  background: rgba(13, 17, 23, 0.5);
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mode-tab {
+  flex: 1;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  color: #8b949e;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.mode-tab:hover {
+  background: rgba(48, 54, 61, 0.5);
+  color: #f0f6fc;
+}
+
+.mode-tab.active {
+  background: #58a6ff;
+  color: #ffffff;
+}
+
+.mode-tab i {
+  font-size: 12px;
 }
 
 /* Custom Dropdown with Checkboxes */
