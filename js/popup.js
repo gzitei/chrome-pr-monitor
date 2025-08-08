@@ -13,22 +13,22 @@ class GitHubPRTracker {
         this.filters = {
             author: [],
             authorMode: 'authors', // 'authors' or 'teams'
-            organization: [],
             repository: [],
             ciStatus: [],
             approval: [],
             draft: [],
-            approvalCount: { operator: 'none', value: 0 }
+            approvalCount: { operator: 'none', value: 0 },
+            maxAge: { unit: 'none', value: 1 } // unit: 'none', 'days', 'weeks', 'months'
         };
         this.tempFilters = { // Temporary filters for modal state
             author: [],
             authorMode: 'authors',
-            organization: [],
             repository: [],
             ciStatus: [],
             approval: [],
             draft: [],
-            approvalCount: { operator: 'none', value: 0 }
+            approvalCount: { operator: 'none', value: 0 },
+            maxAge: { unit: 'none', value: 1 }
         };
         this.sort = {
             by: 'created_at',
@@ -39,8 +39,6 @@ class GitHubPRTracker {
         this.teams = []; // Store actual teams user is part of
         this.teamsLastUpdated = null;
         this.teamMembershipCache = {}; // Cache team membership data
-        this.organizations = [];
-        this.organizationsLastUpdated = null;
         
         this.init();
     }
@@ -157,11 +155,21 @@ class GitHubPRTracker {
         // Setup mode tabs for author/team filtering
         this.setupModeTabEventListeners();
 
-        // Setup approval count tabs
-        this.setupApprovalCountTabEventListeners();
-
         // Setup sort dropdowns
         this.setupSortDropdowns();
+
+        // Setup max age tabs
+        this.setupMaxAgeTabEventListeners();
+    }
+
+    setMaxAgeTabValues(maxAge) {
+        const { unit, value } = maxAge;
+        
+        // Set the tab selection
+        this.setMaxAgeUnit(unit);
+        
+        // Set the input value
+        document.getElementById('maxAgeValue').value = value || 1;
     }
 
     setupApprovalCountTabEventListeners() {
@@ -206,19 +214,19 @@ class GitHubPRTracker {
         switch(mode) {
             case 'none':
                 noneTab.classList.add('active');
-                approvalCountValue.style.visibility = 'hidden';
+                approvalCountValue.style.display = 'none';
                 break;
             case 'equals':
                 equalsTab.classList.add('active');
-                approvalCountValue.style.visibility = 'visible';
+                approvalCountValue.style.display = 'block';
                 break;
             case 'greaterThan':
                 greaterThanTab.classList.add('active');
-                approvalCountValue.style.visibility = 'visible';
+                approvalCountValue.style.display = 'block';
                 break;
             case 'lessThan':
                 lessThanTab.classList.add('active');
-                approvalCountValue.style.visibility = 'visible';
+                approvalCountValue.style.display = 'block';
                 break;
         }
         
@@ -226,7 +234,7 @@ class GitHubPRTracker {
     }
     
     setupCustomDropdowns() {
-        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval', 'draft'];
+        const dropdowns = ['author', 'repo', 'ciStatus', 'approval', 'draft'];
         
         dropdowns.forEach(id => {
             const toggle = document.querySelector(`#${id}Dropdown .dropdown-toggle`);
@@ -257,7 +265,7 @@ class GitHubPRTracker {
     }
     
     setupFilterCheckboxes() {
-        const optionsContainers = ['authorOptions', 'organizationOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
+        const optionsContainers = ['authorOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
         
         optionsContainers.forEach(containerId => {
             const container = document.getElementById(containerId);
@@ -270,9 +278,24 @@ class GitHubPRTracker {
             });
         });
     }
+
+    convertMaxAgeToDays(maxAge) {        if (maxAge.unit === 'none') return null;
+        
+        const { unit, value } = maxAge;
+        switch (unit) {
+            case 'days':
+                return value;
+            case 'weeks':
+                return value * 7;
+            case 'months':
+                return value * 30; // Approximate
+            default:
+                return null;
+        }
+    }
     
     setupBulkSelectionButtons() {
-        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval', 'draft'];
+        const dropdowns = ['author', 'repo', 'ciStatus', 'approval', 'draft'];
         
         dropdowns.forEach(id => {
             const dropdown = document.querySelector(`#${id}Dropdown`);
@@ -367,7 +390,7 @@ class GitHubPRTracker {
     }
 
     setupDropdownSearch() {
-        const searchContainers = ['author', 'organization', 'repo'];
+        const searchContainers = ['author', 'repo'];
         
         searchContainers.forEach(id => {
             const searchInput = document.querySelector(`#${id}Dropdown .search-input`);
@@ -488,9 +511,7 @@ class GitHubPRTracker {
                 'teamMembersLastUpdated',
                 'cachedTeams',
                 'teamsLastUpdated',
-                'teamMembershipCache',
-                'cachedOrganizations',
-                'organizationsLastUpdated'
+                'teamMembershipCache'
             ]);
             
             // Validate and load cached data with proper error handling
@@ -502,8 +523,6 @@ class GitHubPRTracker {
             this.teams = Array.isArray(result.cachedTeams) ? result.cachedTeams : [];
             this.teamsLastUpdated = result.teamsLastUpdated ? new Date(result.teamsLastUpdated) : null;
             this.teamMembershipCache = result.teamMembershipCache || {};
-            this.organizations = Array.isArray(result.cachedOrganizations) ? result.cachedOrganizations : [];
-            this.organizationsLastUpdated = result.organizationsLastUpdated ? new Date(result.organizationsLastUpdated) : null;
         } catch (error) {
             console.error('Error loading cached data:', error);
             // Reset to defaults on cache load failure
@@ -515,8 +534,6 @@ class GitHubPRTracker {
             this.teams = [];
             this.teamsLastUpdated = null;
             this.teamMembershipCache = {};
-            this.organizations = [];
-            this.organizationsLastUpdated = null;
         }
     }
 
@@ -543,15 +560,6 @@ class GitHubPRTracker {
         const now = new Date();
         const diffMinutes = (now - this.teamsLastUpdated) / (1000 * 60);
         // Refresh teams less frequently (every 6 intervals)
-        return diffMinutes >= (this.refreshInterval * 6);
-    }
-
-    shouldRefreshOrganizations() {
-        if (!this.organizationsLastUpdated) return true;
-        
-        const now = new Date();
-        const diffMinutes = (now - this.organizationsLastUpdated) / (1000 * 60);
-        // Refresh organizations less frequently (every 6 intervals)
         return diffMinutes >= (this.refreshInterval * 6);
     }
 
@@ -599,7 +607,6 @@ class GitHubPRTracker {
             // Load team members and pull requests
             await this.loadTeamMembers();
             await this.loadTeams();
-            await this.loadOrganizations();
             await this.loadPullRequests();
             
         } catch (error) {
@@ -619,15 +626,12 @@ class GitHubPRTracker {
                 this.cache.userInfo = userResponse;
             }
 
-            // Fetch team members and organizations in background if needed
+            // Fetch team members in background if needed
             if (this.shouldRefreshTeamMembers()) {
                 await this.loadTeamMembers();
             }
             if (this.shouldRefreshTeams()) {
                 await this.loadTeams();
-            }
-            if (this.shouldRefreshOrganizations()) {
-                await this.loadOrganizations();
             }
 
             // Fetch fresh PR data
@@ -676,20 +680,9 @@ class GitHubPRTracker {
             this.cache.userInfo = userResponse;
         }
 
-        // If the user is not part of any organization, there are no PRs to show
-        if (this.organizations.length === 0) {
-            this.cache.prs = [];
-            return;
-        }
-
-        const orgQuery = (this.filters.organization && this.filters.organization.length > 0
-            ? this.filters.organization
-            : this.organizations
-        ).map(org => `org:${org}`).join(' ');
-        
         // Search for PRs
         let searchPromises = [];
-        const commonQueryPart = `type:pr state:open archived:false -reviewed-by:${this.cache.userInfo.login} ${orgQuery}`;
+        const commonQueryPart = `type:pr state:open archived:false -reviewed-by:${this.cache.userInfo.login}`;
 
         if (this.filters.author && this.filters.author.length > 0) {
             if (this.filters.authorMode === 'teams') {
@@ -788,10 +781,9 @@ class GitHubPRTracker {
         try {
             this.updateStatus('Loading pull requests...', 'loading');
             
-            // Fetch team members and organizations if needed
+            // Fetch team members if needed
             await this.loadTeamMembers();
             await this.loadTeams();
-            await this.loadOrganizations();
 
             // Fetch PR data
             await this.fetchPullRequestsData();
@@ -1149,6 +1141,73 @@ class GitHubPRTracker {
         }
     }
 
+    setupMaxAgeTabEventListeners() {
+        const noneTab = document.getElementById('maxAgeNoneTab');
+        const daysTab = document.getElementById('maxAgeDaysTab');
+        const weeksTab = document.getElementById('maxAgeWeeksTab');
+        const monthsTab = document.getElementById('maxAgeMonthsTab');
+        
+        noneTab.addEventListener('click', () => {
+            this.setMaxAgeUnit('none');
+        });
+        
+        daysTab.addEventListener('click', () => {
+            this.setMaxAgeUnit('days');
+        });
+        
+        weeksTab.addEventListener('click', () => {
+            this.setMaxAgeUnit('weeks');
+        });
+        
+        monthsTab.addEventListener('click', () => {
+            this.setMaxAgeUnit('months');
+        });
+
+        // Add input change listener
+        document.getElementById('maxAgeValue').addEventListener('input', () => {
+            this.tempFilters.maxAge.value = parseInt(document.getElementById('maxAgeValue').value) || 1;
+            this.updateFilterPreview();
+        });
+    }
+
+    setMaxAgeUnit(unit) {
+        this.tempFilters.maxAge.unit = unit;
+        
+        // Update tab appearance
+        const noneTab = document.getElementById('maxAgeNoneTab');
+        const daysTab = document.getElementById('maxAgeDaysTab');
+        const weeksTab = document.getElementById('maxAgeWeeksTab');
+        const monthsTab = document.getElementById('maxAgeMonthsTab');
+        const maxAgeValue = document.getElementById('maxAgeValue');
+        
+        // Remove active class from all tabs
+        [noneTab, daysTab, weeksTab, monthsTab].forEach(tab => {
+            tab.classList.remove('active');
+        });
+        
+        // Add active class to selected tab
+        switch(unit) {
+            case 'none':
+                noneTab.classList.add('active');
+                maxAgeValue.style.display = 'none';
+                break;
+            case 'days':
+                daysTab.classList.add('active');
+                maxAgeValue.style.display = 'block';
+                break;
+            case 'weeks':
+                weeksTab.classList.add('active');
+                maxAgeValue.style.display = 'block';
+                break;
+            case 'months':
+                monthsTab.classList.add('active');
+                maxAgeValue.style.display = 'block';
+                break;
+        }
+        
+        this.updateFilterPreview();
+    }
+
     createPRElement(pr) {
         const labels = pr.labels.map(label =>
             `<span class="pr-label" style="background-color: #${label.color}20; color: #${label.color}">${label.name}</span>`
@@ -1412,37 +1471,6 @@ class GitHubPRTracker {
         }
     }
 
-    async loadOrganizations() {
-        if (!this.apiToken) return;
-
-        if (!this.shouldRefreshOrganizations() && this.organizations.length > 0) {
-            return; // Use cached data if fresh
-        }
-
-        try {
-            const orgs = await this.makeGitHubRequestWithPagination('/user/orgs');
-            this.organizations = orgs.map(org => org.login);
-            this.organizationsLastUpdated = new Date();
-
-            // Save to cache with error handling
-            try {
-                await chrome.storage.local.set({
-                    cachedOrganizations: this.organizations,
-                    organizationsLastUpdated: this.organizationsLastUpdated.toISOString()
-                });
-            } catch (storageError) {
-                console.error('Error saving organizations to cache:', storageError);
-            }
-
-        } catch (error) {
-            console.error('Error loading organizations:', error);
-            // Don't clear existing cache on error, just log it
-            if (this.organizations.length === 0) {
-                this.organizations = [];
-            }
-        }
-    }
-
     showLoading() {
         document.getElementById('loadingState').style.display = 'block';
         document.getElementById('emptyState').style.display = 'none';
@@ -1619,15 +1647,12 @@ class GitHubPRTracker {
     
     // Filter Modal Methods
     async showFilterModal() {
-        // Ensure team members, teams, and organizations are loaded before showing the filter modal
+        // Ensure team members and teams are loaded before showing the filter modal
         if (this.teamMembers.length === 0) {
             await this.loadTeamMembers();
         }
         if (this.teams.length === 0) {
             await this.loadTeams();
-        }
-        if (this.organizations.length === 0) {
-            await this.loadOrganizations();
         }
 
         // Initialize temporary filters with current applied filters for this modal session
@@ -1640,10 +1665,14 @@ class GitHubPRTracker {
         this.setApprovalCountOperator(this.tempFilters.approvalCount.operator);
         document.getElementById('approvalCountValue').value = this.tempFilters.approvalCount.value;
 
+        // Set initial values for max age filter from temporary filters
+        this.setMaxAgeUnit(this.tempFilters.maxAge.unit);
+        document.getElementById('maxAgeValue').value = this.tempFilters.maxAge.value;
+
         document.getElementById('filterModal').style.display = 'flex';
         
         // Close any open dropdowns
-        const dropdowns = ['author', 'organization', 'repo', 'ciStatus', 'approval'];
+        const dropdowns = ['author', 'repo', 'ciStatus', 'approval'];
         dropdowns.forEach(id => {
             document.querySelector(`#${id}Dropdown .dropdown-menu`).classList.remove('show');
             document.querySelector(`#${id}Dropdown .dropdown-toggle`).classList.remove('active');
@@ -1658,12 +1687,12 @@ class GitHubPRTracker {
         this.tempFilters = {
             author: [...this.filters.author],
             authorMode: this.filters.authorMode,
-            organization: [...this.filters.organization],
             repository: [...this.filters.repository],
             ciStatus: [...this.filters.ciStatus],
             approval: [...this.filters.approval],
             draft: [...this.filters.draft],
-            approvalCount: { ...this.filters.approvalCount }
+            approvalCount: { ...this.filters.approvalCount },
+            maxAge: { ...this.filters.maxAge }
         };
     }
     
@@ -1678,12 +1707,12 @@ class GitHubPRTracker {
         this.tempFilters = {
             author: [...this.filters.author],
             authorMode: this.filters.authorMode,
-            organization: [...this.filters.organization],
             repository: [...this.filters.repository],
             ciStatus: [...this.filters.ciStatus],
             approval: [...this.filters.approval],
             draft: [...this.filters.draft],
-            approvalCount: { ...this.filters.approvalCount }
+            approvalCount: { ...this.filters.approvalCount },
+            maxAge: { ...this.filters.maxAge }
         };
     }
     
@@ -1705,18 +1734,13 @@ class GitHubPRTracker {
         // Populate authors/teams based on current mode
         this.populateAuthorOptions();
         
-        // Get unique organizations and repositories
-        const organizations = new Set(this.organizations);
+        // Get unique repositories
         const repositories = new Set();
         
         this.cache.prs.forEach(pr => {
             repositories.add(pr.repository.full_name);
         });
 
-        // Populate organization dropdown
-        const organizationOptions = document.getElementById('organizationOptions');
-        this.populateCheckboxOptions(organizationOptions, organizations, this.tempFilters.organization);
-        
         // Populate repository dropdown
         const repoOptions = document.getElementById('repoOptions');
         this.populateCheckboxOptions(repoOptions, repositories, this.tempFilters.repository);
@@ -1729,6 +1753,9 @@ class GitHubPRTracker {
         // Populate draft dropdown
         const draftOptions = document.getElementById('draftOptions');
         this.populateCheckboxOptions(draftOptions, new Set(['true', 'false']), this.tempFilters.draft, {'true': 'Draft', 'false': 'Not Draft'});
+
+        // Set max age tab values
+        this.setMaxAgeTabValues(this.tempFilters.maxAge);
 
         // Update dropdown labels based on temporary filters, not applied filters
         this.updateDropdownLabelsFromTempFilters();
@@ -1781,7 +1808,6 @@ class GitHubPRTracker {
     updateDropdownLabels() {
         const dropdownMap = [
             {id: 'author', filterKey: 'author'},
-            {id: 'organization', filterKey: 'organization'},
             {id: 'repo', filterKey: 'repository'},
             {id: 'ciStatus', filterKey: 'ciStatus'},
             {id: 'approval', filterKey: 'approval'},
@@ -1816,7 +1842,6 @@ class GitHubPRTracker {
     updateDropdownLabelsFromTempFilters() {
         const dropdownMap = [
             {id: 'author', filterKey: 'author'},
-            {id: 'organization', filterKey: 'organization'},
             {id: 'repo', filterKey: 'repository'},
             {id: 'ciStatus', filterKey: 'ciStatus'},
             {id: 'approval', filterKey: 'approval'},
@@ -1852,23 +1877,23 @@ class GitHubPRTracker {
         this.filters = {
             author: [],
             authorMode: 'authors',
-            organization: [],
             repository: [],
             ciStatus: [],
             approval: [],
             draft: [],
-            approvalCount: { operator: 'none', value: 0 }
+            approvalCount: { operator: 'none', value: 0 },
+            maxAge: { unit: 'none', value: 1 }
         };
         
         this.tempFilters = {
             author: [],
             authorMode: 'authors',
-            organization: [],
             repository: [],
             ciStatus: [],
             approval: [],
             draft: [],
-            approvalCount: { operator: 'none', value: 0 }
+            approvalCount: { operator: 'none', value: 0 },
+            maxAge: { unit: 'none', value: 1 }
         };
         
         // Reset mode tabs
@@ -1878,7 +1903,7 @@ class GitHubPRTracker {
         teamsTab.classList.remove('active');
         
         // Reset all checkboxes in dropdowns
-        const optionContainers = ['authorOptions', 'organizationOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
+        const optionContainers = ['authorOptions', 'repoOptions', 'ciStatusOptions', 'approvalOptions', 'draftOptions'];
         optionContainers.forEach(id => {
             const container = document.getElementById(id);
             if (container) {
@@ -1892,6 +1917,10 @@ class GitHubPRTracker {
         // Reset approval count filter UI
         this.setApprovalCountOperator('none');
         document.getElementById('approvalCountValue').value = 0;
+        
+        // Reset max age tabs
+        this.setMaxAgeUnit('none');
+        document.getElementById('maxAgeValue').value = 1;
         
         // Update dropdown labels
         this.updateDropdownLabelsFromTempFilters();
@@ -1910,22 +1939,22 @@ class GitHubPRTracker {
     updateFilterPreview() {
         // Calculate a preview of how many PRs would match the current temporary filter selection
         const tempAuthorValues = this.getCheckedValues('authorOptions');
-        const tempOrganizationValues = this.getCheckedValues('organizationOptions');
         const tempRepoValues = this.getCheckedValues('repoOptions');
         const tempCiValues = this.getCheckedValues('ciStatusOptions');
         const tempApprovalValues = this.getCheckedValues('approvalOptions');
         const tempApprovalCountOperator = this.tempFilters.approvalCount.operator;
         const tempApprovalCountValue = parseInt(document.getElementById('approvalCountValue').value);
         const tempDraftValues = this.getCheckedValues('draftOptions');
+        const tempMaxAge = { ...this.tempFilters.maxAge };
         
         // Update temporary filters with current selections
         this.tempFilters.author = tempAuthorValues;
-        this.tempFilters.organization = tempOrganizationValues;
         this.tempFilters.repository = tempRepoValues;
         this.tempFilters.ciStatus = tempCiValues;
         this.tempFilters.approval = tempApprovalValues;
         this.tempFilters.approvalCount = { operator: tempApprovalCountOperator, value: tempApprovalCountValue };
         this.tempFilters.draft = tempDraftValues;
+        this.tempFilters.maxAge = tempMaxAge;
         
         // Count how many PRs would match these filters
         let matchCount = 0;
@@ -1950,12 +1979,6 @@ class GitHubPRTracker {
                         }
                     }
                 }
-
-                // Filter by organization
-                if (this.tempFilters.organization.length > 0 && !this.tempFilters.organization.includes(pr.repository.full_name.split('/')[0])) {
-                    return false;
-                }
-                
                 // Filter by repository
                 if (this.tempFilters.repository.length > 0 && !this.tempFilters.repository.includes(pr.repository.full_name)) {
                     return false;
@@ -1984,6 +2007,17 @@ class GitHubPRTracker {
                     return false;
                 } else if (operator === 'lessThan' && approvalCount >= value) {
                     return false;
+                }
+
+                // Filter by max age
+                const maxAgeDays = this.convertMaxAgeToDays(this.tempFilters.maxAge);
+                if (maxAgeDays !== null) {
+                    const prDate = new Date(pr.updated_at);
+                    const daysDiff = (new Date() - prDate) / (1000 * 60 * 60 * 24);
+                    
+                    if (daysDiff > maxAgeDays) {
+                        return false;
+                    }
                 }
                 
                 return true;
@@ -2048,12 +2082,12 @@ class GitHubPRTracker {
         this.filters = {
             author: [...this.tempFilters.author],
             authorMode: this.tempFilters.authorMode,
-            organization: [...this.tempFilters.organization],
             repository: [...this.tempFilters.repository],
             ciStatus: [...this.tempFilters.ciStatus],
             approval: [...this.tempFilters.approval],
             approvalCount: { ...this.tempFilters.approvalCount },
-            draft: [...this.tempFilters.draft]
+            draft: [...this.tempFilters.draft],
+            maxAge: { ...this.tempFilters.maxAge }
         };
         
         // Save filters to storage
@@ -2068,6 +2102,7 @@ class GitHubPRTracker {
         const hasActiveFilters = Object.entries(this.filters).some(([key, value]) => {
             if (key === 'authorMode') return false; // Don't count mode as active filter
             if (key === 'approvalCount') return value.operator !== 'none';
+            if (key === 'maxAge') return value.unit !== 'none';
             return Array.isArray(value) ? value.length > 0 : false;
         });
         
@@ -2105,11 +2140,6 @@ class GitHubPRTracker {
                 }
             }
 
-            // Filter by organization - if any organizations are selected, PR organization must be in the list
-            if (this.filters.organization.length > 0 && !this.filters.organization.includes(pr.repository.full_name.split('/')[0])) {
-                return false;
-            }
-            
             // Filter by repository - if any repos are selected, PR repo must be in the list
             if (this.filters.repository.length > 0 && !this.filters.repository.includes(pr.repository.full_name)) {
                 return false;
@@ -2146,6 +2176,17 @@ class GitHubPRTracker {
                 return false;
             } else if (operator === 'lessThan' && approvalCount >= value) {
                 return false;
+            }
+
+            // Filter by max age
+            const maxAgeDays = this.convertMaxAgeToDays(this.filters.maxAge);
+            if (maxAgeDays !== null) {
+                const prDate = new Date(pr.updated_at);
+                const daysDiff = (new Date() - prDate) / (1000 * 60 * 60 * 24);
+                
+                if (daysDiff > maxAgeDays) {
+                    return false;
+                }
             }
             
             return true;
@@ -2204,18 +2245,15 @@ class GitHubPRTracker {
         try {
             await chrome.storage.local.remove([
                 'cachedPRs',
-                'lastUpdated', 
+                'lastUpdated',
                 'userInfo',
                 'cachedTeamMembers',
                 'teamMembersLastUpdated',
                 'cachedTeams',
                 'teamsLastUpdated',
                 'teamMembershipCache',
-                'cachedOrganizations',
-                'organizationsLastUpdated',
                 'previousPRs'
-            ]);
-            
+            ]);            
             // Reset local cache
             this.cache.prs = [];
             this.cache.lastUpdated = null;
@@ -2225,8 +2263,6 @@ class GitHubPRTracker {
             this.teams = [];
             this.teamsLastUpdated = null;
             this.teamMembershipCache = {};
-            this.organizations = [];
-            this.organizationsLastUpdated = null;
             
             console.log('Cache cleared successfully');
         } catch (error) {
